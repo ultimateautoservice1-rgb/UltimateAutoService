@@ -6,7 +6,8 @@
     <title>ULTIMATE AUTO HAUZ - Client & Invoice Management</title>
     <!-- Logo en la pestaña del navegador (Favicon) -->
     <link rel="icon" type="image/png" href="LOGOTIPO.png">
-    <link rel="stylesheet" href="styles.css">
+    <!-- Versión v=2.0 para forzar actualización de caché en móviles -->
+    <link rel="stylesheet" href="styles.css?v=2.0">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -49,7 +50,7 @@
         </div>
     </div>
 
-    <!-- PANTALLA DE BUSCADOR GLOBAL -->
+    <!-- PANTALLA DE BÚSQUEDA GLOBAL -->
     <div id="search-invoices-screen" class="screen">
         <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
         <h2>🔍 Búsqueda de Mantenimientos y Facturas</h2>
@@ -168,7 +169,6 @@
                 </div>
 
                 <div class="header-right">
-                    <!-- PLACA ARRIBA DE PRIMERA -->
                     <div class="field-row">
                         <label for="car-plate">LICENCE PLATE:</label>
                         <input type="text" id="car-plate" placeholder="" list="plate-suggestions" title="Escribe para ver vehículos guardados">
