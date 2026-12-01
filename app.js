@@ -1,5 +1,5 @@
 // --- 1. CONFIGURATION ---
-const CORRECT_USER = 'Olmanguuerra0628';
+const CORRECT_USER = 'Olmanguerra0628';
 const CORRECT_PASS = 'Olman132';
 const INVOICE_COUNTER_KEY = 'lastInvoiceNumber';
 const INITIAL_INVOICE_NUMBER = 1;
