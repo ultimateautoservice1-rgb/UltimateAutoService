@@ -67,14 +67,17 @@ async function refreshClientsCache() {
     const { data, error } = await supabaseClient
         .from('clientes')
         .select('*')
-        .order('name', { ascending: true });
+        .order('id', { ascending: false });
 
     if (error) {
         console.error('Error al cargar clientes de Supabase:', error);
         return cachedClients;
     }
 
-    cachedClients = data || [];
+    cachedClients = (data || []).map(client => ({
+        ...client,
+        invoices: client.invoices || []
+    }));
     return cachedClients;
 }
 
@@ -150,7 +153,6 @@ window.addNewClient = async function () {
     }
 
     const newClientData = {
-        id: Date.now(),
         name: name.trim(),
         phone: phone ? phone.trim() : 'N/A',
         invoices: []
