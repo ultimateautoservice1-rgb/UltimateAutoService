@@ -413,6 +413,7 @@ function resetInvoiceForm() {
     editingInvoiceId = null;
     document.getElementById('addItemForm').reset();
     customDescriptionInput.style.display = 'none';
+    customDescriptionInput.value = '';
     document.getElementById('inspectionDescInput').value = '';
 
     subtotalDisplay.textContent = '$0.00';
@@ -825,9 +826,9 @@ window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen
         target.querySelector('#descHeaderCol').style.width = '70%';
     }
 
-    target.querySelectorAll('input, select, button').forEach(el => {
+    target.querySelectorAll('input, select, button, textarea').forEach(el => {
         el.disabled = true;
-        if (el.type === 'text' || el.type === 'number' || el.type === 'checkbox') {
+        if (el.type === 'text' || el.type === 'number' || el.type === 'checkbox' || el.tagName === 'TEXTAREA') {
             el.readOnly = true;
         }
     });
@@ -938,15 +939,16 @@ function initializeApp() {
         descriptionSelector.appendChild(option);
     });
 
+    const customDescEl = document.getElementById('customDescription');
+    const itemTotalEl = document.getElementById('itemTotal');
+
     descriptionSelector.addEventListener('change', function () {
         if (this.value === 'OTHER') {
-            customDescriptionInput.style.display = 'block';
-            customDescriptionInput.required = true;
-            customDescriptionInput.value = '';
-            customDescriptionInput.focus();
+            customDescEl.style.display = 'block';
+            customDescEl.value = '';
+            customDescEl.focus();
         } else {
-            customDescriptionInput.style.display = 'none';
-            customDescriptionInput.required = false;
+            customDescEl.style.display = 'none';
         }
     });
 
@@ -965,8 +967,8 @@ function initializeApp() {
     document.getElementById('addItemForm').addEventListener('submit', function (event) {
         event.preventDefault();
         const selectedDescription = descriptionSelector.value;
-        const customText = customDescriptionInput.value.trim();
-        const itemTotal = parseFloat(document.getElementById('itemTotal').value);
+        const customText = customDescEl.value.trim();
+        const itemTotal = parseFloat(itemTotalEl.value);
         const isTaxable = document.getElementById('isTaxableCheck').checked;
 
         let finalDescription = '';
@@ -974,9 +976,10 @@ function initializeApp() {
         if (selectedDescription === 'OTHER') {
             if (customText === '') {
                 alert("Please enter the custom labor/part description.");
+                customDescEl.focus();
                 return;
             }
-            finalDescription = customText;
+            finalDescription = customText.replace(/\s*\n+\s*/g, ' — ').trim();
         } else if (selectedDescription.includes("Select")) {
             alert("Please select a job or choose 'Other'.");
             return;
@@ -987,8 +990,8 @@ function initializeApp() {
         if (itemTotal >= 0) {
             addItem(finalDescription, itemTotal, isTaxable);
             this.reset();
-            customDescriptionInput.style.display = 'none';
-            customDescriptionInput.required = false;
+            customDescEl.style.display = 'none';
+            customDescEl.value = '';
         } else {
             alert("Total Cost cannot be negative.");
         }
@@ -1011,6 +1014,29 @@ function initializeApp() {
         });
     });
 
+    // Atajos con tecla Enter en descripción personalizada:
+    // Shift + Enter -> agrega separador/explicación sin enviar ni tirar error
+    // Enter solo -> pasa directo al campo de precio sin tirar error
+    customDescEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.shiftKey) {
+            e.preventDefault();
+            const start = this.selectionStart;
+            const end = this.selectionEnd;
+            const insertion = this.value && !this.value.endsWith(' ') ? ' — ' : '';
+            this.value = this.value.substring(0, start) + insertion + this.value.substring(end);
+            this.selectionStart = this.selectionEnd = start + insertion.length;
+            return;
+        }
+
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (itemTotalEl) {
+                itemTotalEl.focus();
+                itemTotalEl.select();
+            }
+        }
+    });
+
     // Atajos con tecla Enter
     document.getElementById('inspectionDescInput').addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
@@ -1019,14 +1045,7 @@ function initializeApp() {
         }
     });
 
-    document.getElementById('itemTotal').addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            document.getElementById('addItemForm').requestSubmit();
-        }
-    });
-
-    document.getElementById('customDescription').addEventListener('keydown', function (e) {
+    itemTotalEl.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
             e.preventDefault();
             document.getElementById('addItemForm').requestSubmit();
