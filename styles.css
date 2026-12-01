@@ -368,10 +368,16 @@ button {
 
 #customDescription {
     width: 100%;
-    padding: 6px;
+    min-height: 34px;
+    padding: 6px 8px;
     border: 1px solid #ccc;
     border-radius: 4px;
     display: none;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    line-height: 1.35;
+    resize: vertical;
+    margin-top: 4px;
 }
 
 .inspection-form-grid {
@@ -545,9 +551,14 @@ button {
 
 /* --- ESTILOS DE IMPRESIÓN --- */
 @media print {
+    @page {
+        margin: 0 !important;
+    }
+
     body {
-        background-color: #fff;
-        padding: 0;
+        background-color: #fff !important;
+        padding: 0.4in !important;
+        margin: 0 !important;
     }
 
     .no-print, #login-overlay, .back-button, #controls, #invoice-viewer-controls, #addItemContainer, #addInspectionContainer, .delete-btn {
@@ -555,10 +566,10 @@ button {
     }
 
     .invoice-box {
-        border: none;
-        box-shadow: none;
-        padding: 0;
-        max-width: 100%;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        max-width: 100% !important;
     }
 
     .header-right .field-row input {
