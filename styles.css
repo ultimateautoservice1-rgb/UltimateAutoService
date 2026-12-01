@@ -483,6 +483,66 @@ button {
     color: #555;
 }
 
+/* --- ADAPTACIÓN RESPONSIVA PARA TELÉFONOS (MOBILE) --- */
+@media screen and (max-width: 768px) {
+    .invoice-box {
+        padding: 12px;
+    }
+
+    /* Cambia la cabecera de 2 columnas a 1 sola columna vertical */
+    .compact-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 15px;
+    }
+
+    .header-left, 
+    .header-right {
+        width: 100% !important;
+    }
+
+    .header-left {
+        border-bottom: 1px dashed #ccc;
+        padding-bottom: 12px;
+    }
+
+    .header-right .field-row {
+        margin-bottom: 6px;
+    }
+
+    .header-right .field-row label {
+        width: 45%;
+        font-size: 11px;
+    }
+
+    .header-right .field-row input {
+        width: 53%;
+    }
+
+    /* Ajuste para los botones principales en pantalla táctil */
+    #controls {
+        flex-direction: column;
+    }
+
+    #controls button {
+        width: 100%;
+        padding: 12px;
+        font-size: 14px;
+    }
+
+    /* Ajuste del selector de trabajos para móviles */
+    #addItemForm {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    #descriptionSelector, 
+    #itemTotal, 
+    #addItemForm button {
+        width: 100%;
+    }
+}
+
 /* --- ESTILOS DE IMPRESIÓN --- */
 @media print {
     body {
