@@ -43,10 +43,18 @@
                 🔍 Buscar Factura
             </button>
         </div>
-        <div style="margin-top: 20px;">
+
+        <div style="margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
             <button type="button" onclick="exportBackupJSON()" style="background:#343a40; color:#fff; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:600;">
                 ⬇️ Descargar Respaldo (.JSON)
             </button>
+            <button type="button" onclick="triggerImportBackupJSON()" style="background:#6f42c1; color:#fff; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:600;">
+                📥 Cargar Respaldo (.JSON)
+            </button>
+            <button type="button" onclick="migrateOldIndexedDBToSupabase()" style="background:#17a2b8; color:#fff; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:600;">
+                🔄 Migrar IndexedDB a Supabase
+            </button>
+            <input type="file" id="import-json-file" accept=".json,application/json" style="display:none;" onchange="handleImportBackupFile(event)">
         </div>
     </div>
 
