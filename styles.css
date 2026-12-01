@@ -287,38 +287,36 @@ button {
     width: 40%;
 }
 
-/* Líneas de llenado estilizadas para los datos del vehículo */
+/* Líneas de llenado solo cuando está vacío; sin línea ni ícono al escribir */
 .header-right .field-row input {
     width: 58%;
     border: none;
-    border-bottom: 1px dashed #ccc;
     background: transparent;
+    background-image: none;
     padding: 3px 5px;
     font-size: 12px;
     transition: all 0.2s ease;
 }
 
-.header-right .field-row input:hover {
-    border-bottom: 1px solid #888;
-    background-color: rgba(0, 123, 255, 0.03);
-}
-
-.header-right .field-row input:focus {
-    outline: none;
-    border-bottom: 2px solid #007bff;
-    background-color: rgba(0, 123, 255, 0.05);
-}
-
-/* Lapicito discreto cuando el input está vacío */
 .header-right .field-row input:placeholder-shown {
+    border-bottom: 1px dashed #ccc;
     background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="%23cccccc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>');
     background-repeat: no-repeat;
     background-position: right 4px center;
 }
 
+.header-right .field-row input:focus {
+    outline: none;
+    border: none;
+    border-bottom: none;
+    background: transparent;
+    background-image: none;
+}
+
 .header-right .field-row input[readonly] {
     background-color: transparent;
-    border-bottom: 1px solid #eee;
+    border: none;
+    border-bottom: none;
     color: #555;
     background-image: none;
 }
@@ -489,7 +487,6 @@ button {
         padding: 10px !important;
     }
 
-    /* Forzar cabecera en una sola columna vertical */
     .compact-header {
         display: flex !important;
         flex-direction: column !important;
@@ -524,7 +521,6 @@ button {
         width: 53% !important;
     }
 
-    /* Botones y formularios en vertical para pantalla táctil */
     #controls {
         flex-direction: column !important;
     }
@@ -566,7 +562,9 @@ button {
     }
 
     .header-right .field-row input {
-        border-bottom: 1px solid #000 !important;
+        border: none !important;
+        border-bottom: none !important;
         background-image: none !important;
+        background: transparent !important;
     }
 }
