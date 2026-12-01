@@ -552,12 +552,12 @@ button {
 /* --- ESTILOS DE IMPRESIÓN --- */
 @media print {
     @page {
-        margin: 0 !important;
+        margin: 0.35in !important;
     }
 
     body {
         background-color: #fff !important;
-        padding: 0.4in !important;
+        padding: 0 !important;
         margin: 0 !important;
     }
 
@@ -570,6 +570,37 @@ button {
         box-shadow: none !important;
         padding: 0 !important;
         max-width: 100% !important;
+        width: 100% !important;
+        min-height: 10.2in !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+    .screen.active,
+    #invoice-template,
+    #viewer-content-area > div {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 auto !important;
+        min-height: 100% !important;
+    }
+
+    .main-content {
+        flex: 1 0 auto !important;
+    }
+
+    #itemsTable tr,
+    .totals-box,
+    .invoice-footer-container,
+    .warranty-section,
+    .signature-frame-container {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+
+    .invoice-footer-container {
+        margin-top: auto !important;
+        padding-top: 15px !important;
     }
 
     .header-right .field-row input {
