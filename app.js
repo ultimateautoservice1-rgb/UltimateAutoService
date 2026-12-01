@@ -635,7 +635,6 @@ window.saveInvoice = async function (shouldPrint = true) {
                     }
                 }
 
-                // Guardar cambios del cliente con sus facturas en Supabase
                 if (supabaseClient) {
                     const { error: clientUpdateErr } = await supabaseClient
                         .from('clientes')
@@ -654,7 +653,6 @@ window.saveInvoice = async function (shouldPrint = true) {
             }
         }
 
-        // Guardar el recibo individual en la tabla 'recibos' de Supabase
         if (typeof window.guardarReciboEnSupabase === 'function') {
             const cloudResult = await window.guardarReciboEnSupabase(invoiceData);
             if (!cloudResult.ok) {
@@ -994,6 +992,23 @@ function initializeApp() {
         } else {
             alert("Total Cost cannot be negative.");
         }
+    });
+
+    // Pasar al siguiente campo al presionar Enter en datos del vehículo/cliente
+    carDetailsInputs.forEach((input, idx) => {
+        if (!input) return;
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                for (let i = idx + 1; i < carDetailsInputs.length; i++) {
+                    const nextInput = carDetailsInputs[i];
+                    if (nextInput && !nextInput.disabled && !nextInput.readOnly && nextInput.offsetParent !== null) {
+                        nextInput.focus();
+                        break;
+                    }
+                }
+            }
+        });
     });
 
     // Atajos con tecla Enter
