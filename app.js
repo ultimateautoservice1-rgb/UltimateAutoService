@@ -358,7 +358,7 @@ window.showVehicleHistoryScreen = function (vehicleData, sourceScreen) {
 
     vehicleData.invoices.forEach(inv => {
         const tr = document.createElement('tr');
-        const jobsStr = (inv.items || []).map(item => `- ${item.description}`).join('<br>');
+        const jobsStr = (inv.items || []).map(item => `- ${escapeHtml(item.description).replace(/\n/g, '<br>')}`).join('<br>');
 
         tr.innerHTML = `
             <td style="padding: 8px; border: 1px solid #eee;">${inv.date}</td>
@@ -414,6 +414,7 @@ function resetInvoiceForm() {
     document.getElementById('addItemForm').reset();
     customDescriptionInput.style.display = 'none';
     customDescriptionInput.value = '';
+    customDescriptionInput.style.height = '42px';
     document.getElementById('inspectionDescInput').value = '';
 
     subtotalDisplay.textContent = '$0.00';
@@ -606,9 +607,11 @@ window.saveInvoice = async function (shouldPrint = true) {
         tableBody.querySelectorAll('tr').forEach(row => {
             const costFloat = parseFloat(row.getAttribute('data-total')) || 0;
             const isTaxable = row.getAttribute('data-taxable') === 'true';
+            const descCell = row.children[1];
+            const rawDesc = descCell.getAttribute('data-raw-desc') || descCell.textContent.replace('[TAX]', '').trim();
 
             invoiceData.items.push({
-                description: row.children[1].textContent.replace('[TAX]', '').trim(),
+                description: rawDesc,
                 cost: formatPrice(costFloat),
                 taxable: isTaxable
             });
@@ -765,6 +768,16 @@ window.showClientHistory = function (clientId) {
     showScreen('client-history-screen');
 };
 
+function escapeHtml(text) {
+    if (!text) return '';
+    return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
 window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen') {
     previousViewerScreen = backScreen;
     currentlyViewedInvoice = invoice;
@@ -796,16 +809,18 @@ window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen
     (invoice.items || []).forEach((item, index) => {
         const row = document.createElement('tr');
         const taxBadge = (!isInspection && item.taxable) ? ' <span style="font-size:10px; color:#007bff; font-weight:bold;">[TAX]</span>' : '';
+        const descHtml = escapeHtml(item.description).replace(/\n/g, '<br>');
+
         if (isInspection) {
             row.innerHTML = `
                 <td class="text-center">${index + 1}</td>
-                <td>${item.description}${taxBadge}</td>
+                <td>${descHtml}${taxBadge}</td>
                 <td></td>
             `;
         } else {
             row.innerHTML = `
                 <td class="text-center">${index + 1}</td>
-                <td>${item.description}${taxBadge}</td>
+                <td>${descHtml}${taxBadge}</td>
                 <td class="text-right">${item.cost}</td>
                 <td></td>
             `;
@@ -892,21 +907,24 @@ function addItem(description, itemTotal, isTaxable = false) {
     newRow.setAttribute('data-taxable', isTaxable);
 
     const taxBadge = (currentDocMode === 'invoice' && isTaxable) ? ' <span style="font-size:10px; color:#007bff; font-weight:bold;">[TAX]</span>' : '';
+    const descHtml = escapeHtml(description).replace(/\n/g, '<br>');
 
     if (currentDocMode === 'inspection') {
         newRow.innerHTML = `
             <td class="text-center">${itemCounter}</td>
-            <td>${description}</td>
+            <td class="item-desc-cell">${descHtml}</td>
             <td class="text-center"><span class="delete-btn" onclick="deleteItem(this)">X</span></td>
         `;
     } else {
         newRow.innerHTML = `
             <td class="text-center">${itemCounter}</td>
-            <td>${description}${taxBadge}</td>
+            <td class="item-desc-cell">${descHtml}${taxBadge}</td>
             <td class="text-right">${formatPrice(itemTotal)}</td>
             <td class="text-center"><span class="delete-btn" onclick="deleteItem(this)">X</span></td>
         `;
     }
+
+    newRow.children[1].setAttribute('data-raw-desc', description);
 
     tableBody.appendChild(newRow);
     if (currentDocMode === 'invoice') {
@@ -946,9 +964,23 @@ function initializeApp() {
         if (this.value === 'OTHER') {
             customDescEl.style.display = 'block';
             customDescEl.value = '';
+            customDescEl.style.height = '42px';
             customDescEl.focus();
         } else {
             customDescEl.style.display = 'none';
+        }
+    });
+
+    // Auto-ajuste de altura del cuadro al presionar Enter o escribir más líneas
+    customDescEl.addEventListener('input', function () {
+        this.style.height = 'auto';
+        this.style.height = (this.scrollHeight) + 'px';
+    });
+
+    // Permite presionar Enter libremente sin enviar el formulario ni disparar alerta de error
+    customDescEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.stopPropagation(); // Evita que se dispare el submit del formulario
         }
     });
 
@@ -979,7 +1011,7 @@ function initializeApp() {
                 customDescEl.focus();
                 return;
             }
-            finalDescription = customText.replace(/\s*\n+\s*/g, ' — ').trim();
+            finalDescription = customText;
         } else if (selectedDescription.includes("Select")) {
             alert("Please select a job or choose 'Other'.");
             return;
@@ -992,6 +1024,7 @@ function initializeApp() {
             this.reset();
             customDescEl.style.display = 'none';
             customDescEl.value = '';
+            customDescEl.style.height = '42px';
         } else {
             alert("Total Cost cannot be negative.");
         }
@@ -1014,30 +1047,7 @@ function initializeApp() {
         });
     });
 
-    // Atajos con tecla Enter en descripción personalizada:
-    // Shift + Enter -> agrega separador/explicación sin enviar ni tirar error
-    // Enter solo -> pasa directo al campo de precio sin tirar error
-    customDescEl.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' && e.shiftKey) {
-            e.preventDefault();
-            const start = this.selectionStart;
-            const end = this.selectionEnd;
-            const insertion = this.value && !this.value.endsWith(' ') ? ' — ' : '';
-            this.value = this.value.substring(0, start) + insertion + this.value.substring(end);
-            this.selectionStart = this.selectionEnd = start + insertion.length;
-            return;
-        }
-
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            if (itemTotalEl) {
-                itemTotalEl.focus();
-                itemTotalEl.select();
-            }
-        }
-    });
-
-    // Atajos con tecla Enter
+    // Atajos con tecla Enter en inspección
     document.getElementById('inspectionDescInput').addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
             e.preventDefault();
