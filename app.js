@@ -46,7 +46,7 @@ const customerLicenseInput = document.getElementById('customer-license');
 const carPlateInput = document.getElementById('car-plate');
 const carVinInput = document.getElementById('car-vin');
 
-const carDetailsInputs = ['car-year', 'car-make', 'car-model', 'car-mileage', 'customer-phone', 'customer-license', 'car-plate', 'car-vin'].map(id => document.getElementById(id));
+const carDetailsInputs = ['car-plate', 'car-year', 'car-make', 'car-model', 'car-mileage', 'customer-phone', 'customer-license', 'car-vin'].map(id => document.getElementById(id));
 const warrantyWarranted = document.getElementById('warranty-warranted');
 const warrantyNotWarranted = document.getElementById('warranty-not-warranted');
 
