@@ -112,6 +112,160 @@ window.exportBackupJSON = async function () {
     URL.revokeObjectURL(url);
 };
 
+// Función auxiliar para subir un arreglo de clientes a Supabase y ajustar el consecutivo de Invoice
+async function syncClientsArrayToSupabase(clientsArray, explicitLastInvoiceNumber = null) {
+    if (!Array.isArray(clientsArray) || clientsArray.length === 0) {
+        return { migratedClients: 0, nextInvoiceNumber: getInvoiceNumber() };
+    }
+
+    let maxInvoiceNum = getInvoiceNumber() - 1;
+    if (explicitLastInvoiceNumber !== null && !isNaN(parseInt(explicitLastInvoiceNumber, 10))) {
+        maxInvoiceNum = Math.max(maxInvoiceNum, parseInt(explicitLastInvoiceNumber, 10) - 1);
+    }
+
+    let migratedClients = 0;
+
+    for (const client of clientsArray) {
+        const invoices = Array.isArray(client.invoices) ? client.invoices : [];
+        for (const inv of invoices) {
+            const num = parseInt(inv.id, 10);
+            if (!isNaN(num) && num > maxInvoiceNum) {
+                maxInvoiceNum = num;
+            }
+        }
+
+        const payloadCliente = {
+            name: (client.name || '').trim(),
+            phone: client.phone || 'N/A',
+            invoices: invoices
+        };
+
+        if (!payloadCliente.name) continue;
+
+        if (supabaseClient) {
+            const { data: existing, error: selErr } = await supabaseClient
+                .from('clientes')
+                .select('id, name, invoices')
+                .ilike('name', payloadCliente.name)
+                .limit(1);
+
+            if (selErr) {
+                console.error('Error consultando cliente en Supabase:', selErr);
+                continue;
+            }
+
+            if (existing && existing.length > 0) {
+                const currentInvs = Array.isArray(existing[0].invoices) ? existing[0].invoices : [];
+                const idsExistentes = new Set(currentInvs.map(i => String(i.id)));
+                const mergedInvoices = [
+                    ...invoices.filter(i => !idsExistentes.has(String(i.id))),
+                    ...currentInvs
+                ];
+
+                await supabaseClient
+                    .from('clientes')
+                    .update({ invoices: mergedInvoices, phone: payloadCliente.phone })
+                    .eq('id', existing[0].id);
+            } else {
+                await supabaseClient
+                    .from('clientes')
+                    .insert([payloadCliente]);
+            }
+
+            for (const inv of invoices) {
+                if (typeof window.guardarReciboEnSupabase === 'function') {
+                    await window.guardarReciboEnSupabase(inv);
+                }
+            }
+        }
+
+        migratedClients++;
+    }
+
+    const nextInvoiceNumber = Math.max(getInvoiceNumber(), maxInvoiceNum + 1);
+    localStorage.setItem(INVOICE_COUNTER_KEY, String(nextInvoiceNumber));
+    updateInvoiceDisplay();
+    await refreshClientsCache();
+
+    return { migratedClients, nextInvoiceNumber };
+}
+
+// Importar desde un archivo JSON de respaldo
+window.triggerImportBackupJSON = function () {
+    const fileInput = document.getElementById('import-json-file');
+    if (fileInput) {
+        fileInput.value = '';
+        fileInput.click();
+    }
+};
+
+window.handleImportBackupFile = async function (event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const clientsArr = Array.isArray(parsed)
+            ? parsed
+            : (Array.isArray(parsed.clientsData) ? parsed.clientsData : []);
+
+        if (clientsArr.length === 0) {
+            alert('El archivo JSON no contiene clientes o facturas válidas.');
+            return;
+        }
+
+        const res = await syncClientsArrayToSupabase(clientsArr, parsed.lastInvoiceNumber);
+        alert(`Importación lista: ${res.migratedClients} cliente(s) procesados. Siguiente Invoice: ${formatInvoiceNumber(res.nextInvoiceNumber)}.`);
+    } catch (err) {
+        console.error('Error leyendo archivo JSON:', err);
+        alert('No se pudo leer el archivo JSON. Verifica que sea un respaldo válido.');
+    }
+};
+
+// Migrar directamente desde la IndexedDB vieja ("UltimateAutoHauzDB") hacia Supabase
+window.migrateOldIndexedDBToSupabase = async function () {
+    const dbName = 'UltimateAutoHauzDB';
+    const storeName = 'storeData';
+    const keyName = 'clientsData';
+
+    if (!window.indexedDB) {
+        alert('IndexedDB no disponible en este navegador.');
+        return;
+    }
+
+    const oldData = await new Promise((resolve, reject) => {
+        const req = indexedDB.open(dbName, 2);
+        req.onupgradeneeded = (e) => {
+            const dbInst = e.target.result;
+            if (!dbInst.objectStoreNames.contains(storeName)) {
+                dbInst.createObjectStore(storeName);
+            }
+        };
+        req.onsuccess = (e) => {
+            const dbInst = e.target.result;
+            if (!dbInst.objectStoreNames.contains(storeName)) {
+                resolve([]);
+                return;
+            }
+            const tx = dbInst.transaction([storeName], 'readonly');
+            const st = tx.objectStore(storeName);
+            const getReq = st.get(keyName);
+            getReq.onsuccess = () => resolve(getReq.result || []);
+            getReq.onerror = () => reject(getReq.error);
+        };
+        req.onerror = () => reject(req.error);
+    });
+
+    if (!Array.isArray(oldData) || oldData.length === 0) {
+        alert('No se encontraron clientes o facturas en UltimateAutoHauzDB en este navegador.');
+        return;
+    }
+
+    const res = await syncClientsArrayToSupabase(oldData);
+    alert(`Migración lista: ${res.migratedClients} cliente(s) subidos a Supabase. Siguiente Invoice: ${formatInvoiceNumber(res.nextInvoiceNumber)}.`);
+};
+
 // --- 4. SCREEN NAVIGATION ---
 async function showScreen(screenId) {
     await refreshClientsCache();
@@ -971,16 +1125,14 @@ function initializeApp() {
         }
     });
 
-    // Auto-ajuste de altura del cuadro al presionar Enter o escribir más líneas
     customDescEl.addEventListener('input', function () {
         this.style.height = 'auto';
         this.style.height = (this.scrollHeight) + 'px';
     });
 
-    // Permite presionar Enter libremente sin enviar el formulario ni disparar alerta de error
     customDescEl.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
-            e.stopPropagation(); // Evita que se dispare el submit del formulario
+            e.stopPropagation();
         }
     });
 
@@ -1000,7 +1152,8 @@ function initializeApp() {
         event.preventDefault();
         const selectedDescription = descriptionSelector.value;
         const customText = customDescEl.value.trim();
-        const itemTotal = parseFloat(itemTotalEl.value);
+        const rawCost = itemTotalEl.value.trim();
+        const finalCost = rawCost === '' ? 0 : parseFloat(rawCost);
         const isTaxable = document.getElementById('isTaxableCheck').checked;
 
         let finalDescription = '';
@@ -1019,18 +1172,18 @@ function initializeApp() {
             finalDescription = selectedDescription;
         }
 
-        if (itemTotal >= 0) {
-            addItem(finalDescription, itemTotal, isTaxable);
+        if (!isNaN(finalCost) && finalCost >= 0) {
+            addItem(finalDescription, finalCost, isTaxable);
             this.reset();
             customDescEl.style.display = 'none';
             customDescEl.value = '';
             customDescEl.style.height = '42px';
         } else {
-            alert("Total Cost cannot be negative.");
+            alert("Please enter a valid non-negative cost.");
+            itemTotalEl.focus();
         }
     });
 
-    // Pasar al siguiente campo al presionar Enter en datos del vehículo/cliente
     carDetailsInputs.forEach((input, idx) => {
         if (!input) return;
         input.addEventListener('keydown', function (e) {
@@ -1047,7 +1200,6 @@ function initializeApp() {
         });
     });
 
-    // Atajos con tecla Enter en inspección
     document.getElementById('inspectionDescInput').addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
             e.preventDefault();
