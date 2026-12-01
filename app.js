@@ -1,8 +1,7 @@
 // --- 1. CONFIGURATION ---
-const CORRECT_USER = 'Olmanguerra0628';
+const CORRECT_USER = 'Olmanguuerra0628';
 const CORRECT_PASS = 'Olman132';
 const INVOICE_COUNTER_KEY = 'lastInvoiceNumber';
-const CLIENTS_STORAGE_KEY = 'clientsData';
 const INITIAL_INVOICE_NUMBER = 1;
 const TAX_RATE = 0.1025; // 10.25%
 
@@ -57,88 +56,33 @@ const historyListDiv = document.getElementById('history-list');
 const historyClientNameHeader = document.getElementById('history-client-name');
 const viewerContentArea = document.getElementById('viewer-content-area');
 
-// --- 3. INDEXEDDB SETUP & LOCALSTORAGE MIGRATION ---
-let db = null;
-
-function initIndexedDB() {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open("UltimateAutoHauzDB", 2);
-
-        request.onerror = function (event) {
-            console.error("Error opening IndexedDB", event);
-            reject(event);
-        };
-
-        request.onupgradeneeded = function (event) {
-            const dbInstance = event.target.result;
-            if (!dbInstance.objectStoreNames.contains("storeData")) {
-                dbInstance.createObjectStore("storeData");
-            }
-        };
-
-        request.onsuccess = function (event) {
-            db = event.target.result;
-            resolve(db);
-        };
-    });
-}
-
-async function loadClientsAsync() {
-    if (!db) await initIndexedDB();
-    return new Promise((resolve) => {
-        const transaction = db.transaction(["storeData"], "readonly");
-        const store = transaction.objectStore("storeData");
-        const request = store.get(CLIENTS_STORAGE_KEY);
-
-        request.onsuccess = function (event) {
-            let data = event.target.result;
-            if (!data) {
-                try {
-                    const oldData = localStorage.getItem(CLIENTS_STORAGE_KEY);
-                    if (oldData) {
-                        data = JSON.parse(oldData);
-                        saveClientsAsync(data);
-                    } else {
-                        data = [];
-                    }
-                } catch (e) {
-                    data = [];
-                }
-            }
-            resolve(data || []);
-        };
-
-        request.onerror = function () {
-            resolve([]);
-        };
-    });
-}
-
-async function saveClientsAsync(clients) {
-    if (!db) await initIndexedDB();
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction(["storeData"], "readwrite");
-        const store = transaction.objectStore("storeData");
-        const request = store.put(clients, CLIENTS_STORAGE_KEY);
-
-        request.onsuccess = () => resolve(true);
-        request.onerror = (e) => reject(e);
-    });
-}
-
+// --- 3. SUPABASE CLIENT & DATA OPERATIONS ---
 let cachedClients = [];
+
 async function refreshClientsCache() {
-    cachedClients = await loadClientsAsync();
+    if (!supabaseClient) {
+        console.warn('Supabase SDK no cargado.');
+        return [];
+    }
+    const { data, error } = await supabaseClient
+        .from('clientes')
+        .select('*')
+        .order('name', { ascending: true });
+
+    if (error) {
+        console.error('Error al cargar clientes de Supabase:', error);
+        return cachedClients;
+    }
+
+    cachedClients = data || [];
+    return cachedClients;
 }
+
 function loadClients() {
     return cachedClients;
 }
-async function saveClients(clients) {
-    cachedClients = clients;
-    await saveClientsAsync(clients);
-}
 
-// Descargar respaldo JSON de la base de datos actual
+// Descargar respaldo JSON de la base de datos actual desde Supabase
 window.exportBackupJSON = async function () {
     await refreshClientsCache();
     const backupObj = {
@@ -205,15 +149,26 @@ window.addNewClient = async function () {
         return;
     }
 
-    const newClient = {
+    const newClientData = {
         id: Date.now(),
         name: name.trim(),
         phone: phone ? phone.trim() : 'N/A',
         invoices: []
     };
 
-    clients.push(newClient);
-    await saveClients(clients);
+    if (supabaseClient) {
+        const { error } = await supabaseClient
+            .from('clientes')
+            .insert([newClientData]);
+
+        if (error) {
+            console.error('Error insertando cliente en Supabase:', error);
+            alert('Error al guardar cliente en la base de datos.');
+            return;
+        }
+    }
+
+    await refreshClientsCache();
     renderClientList(clientListDiv, false);
     alert(`Client '${name}' added successfully!`);
 };
@@ -650,34 +605,52 @@ window.saveInvoice = async function (shouldPrint = true) {
         if (currentClient) {
             const clientIndex = clients.findIndex(c => c.id === currentClient.id);
             if (clientIndex !== -1) {
-                clients[clientIndex].invoices = clients[clientIndex].invoices || [];
+                let updatedInvoices = clients[clientIndex].invoices || [];
                 if (editingInvoiceId !== null) {
-                    const invoiceIndex = clients[clientIndex].invoices.findIndex(inv => inv.id === editingInvoiceId);
+                    const invoiceIndex = updatedInvoices.findIndex(inv => inv.id === editingInvoiceId);
                     if (invoiceIndex !== -1) {
-                        clients[clientIndex].invoices[invoiceIndex] = invoiceData;
+                        updatedInvoices[invoiceIndex] = invoiceData;
                     } else {
-                        clients[clientIndex].invoices.unshift(invoiceData);
+                        updatedInvoices.unshift(invoiceData);
                     }
                 } else {
-                    const invExists = clients[clientIndex].invoices.some(inv => inv.id === invoiceIdToSave);
+                    const invExists = updatedInvoices.some(inv => inv.id === invoiceIdToSave);
                     if (!invExists) {
-                        clients[clientIndex].invoices.unshift(invoiceData);
+                        updatedInvoices.unshift(invoiceData);
                     } else {
                         alert("Bloqueo de sistema: Se ha detectado un intento de duplicar el registro.");
                         return;
                     }
                 }
-                await saveClients(clients);
+
+                // Guardar cambios del cliente con sus facturas en Supabase
+                if (supabaseClient) {
+                    const { error: clientUpdateErr } = await supabaseClient
+                        .from('clientes')
+                        .update({ 
+                            invoices: updatedInvoices,
+                            phone: customerPhoneInput.value || clients[clientIndex].phone
+                        })
+                        .eq('id', currentClient.id);
+
+                    if (clientUpdateErr) {
+                        console.error('Error actualizando cliente en Supabase:', clientUpdateErr);
+                        alert('Error guardando los datos en la nube.');
+                        return;
+                    }
+                }
             }
         }
 
-        // Guardar el recibo en la nube (Supabase -> tabla Recibos, columna datos)
+        // Guardar el recibo individual en la tabla 'recibos' de Supabase
         if (typeof window.guardarReciboEnSupabase === 'function') {
             const cloudResult = await window.guardarReciboEnSupabase(invoiceData);
             if (!cloudResult.ok) {
                 console.warn('No se pudo guardar en Supabase:', cloudResult.error);
             }
         }
+
+        await refreshClientsCache();
 
         if (shouldPrint) {
             window.printInvoicePrompt();
@@ -1045,10 +1018,9 @@ document.getElementById('login-form').addEventListener('submit', async function 
 
     if (user === CORRECT_USER && pass === CORRECT_PASS) {
         try {
-            await initIndexedDB();
             await refreshClientsCache();
         } catch (e) {
-            console.error("DB Init failed", e);
+            console.error("Supabase Init failed", e);
         }
 
         loginOverlay.style.display = 'none';
