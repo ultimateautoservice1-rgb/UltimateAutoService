@@ -4,12 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ULTIMATE AUTO HAUZ - Client & Invoice Management</title>
+    <!-- Logo en la pestaña del navegador (Favicon) -->
+    <link rel="icon" type="image/png" href="LOGOTIPO.png">
     <link rel="stylesheet" href="styles.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
-    
 <div id="login-overlay">
     <div id="login-form-box">
         <h2>Invoice System Login</h2>
@@ -167,41 +168,42 @@
                 </div>
 
                 <div class="header-right">
+                    <!-- PLACA ARRIBA DE PRIMERA -->
+                    <div class="field-row">
+                        <label for="car-plate">LICENCE PLATE:</label>
+                        <input type="text" id="car-plate" placeholder="" list="plate-suggestions" title="Escribe para ver vehículos guardados">
+                    </div>
                     <div class="field-row">
                         <label for="car-year">YEAR:</label>
-                        <input type="text" id="car-year" placeholder="2023">
+                        <input type="text" id="car-year" placeholder="">
                     </div>
                     <div class="field-row">
                         <label for="car-make">MAKE:</label>
-                        <input type="text" id="car-make" placeholder="Honda">
+                        <input type="text" id="car-make" placeholder="">
                     </div>
                     <div class="field-row">
                         <label for="car-model">MODEL:</label>
-                        <input type="text" id="car-model" placeholder="CRV">
+                        <input type="text" id="car-model" placeholder="">
                     </div>
                     <div class="field-row">
                         <label for="car-mileage">MILEAGE:</label>
-                        <input type="text" id="car-mileage" placeholder="95,000">
-                    </div>
-                    <div class="field-row">
-                        <label for="car-plate">LICENCE PLATE:</label>
-                        <input type="text" id="car-plate" placeholder="XYZ 123" list="plate-suggestions" title="Escribe para ver vehículos guardados">
+                        <input type="text" id="car-mileage" placeholder="">
                     </div>
                     <div class="field-row">
                         <label for="car-vin">VIN NUMBER:</label>
-                        <input type="text" id="car-vin" placeholder="17 Digit VIN">
+                        <input type="text" id="car-vin" placeholder="">
                     </div>
                     <div class="field-row">
                         <label for="customer-name">CUSTOMER NAME:</label>
-                        <input type="text" id="customer-name" placeholder="John Doe" readonly>
+                        <input type="text" id="customer-name" placeholder="" readonly>
                     </div>
                     <div class="field-row">
                         <label for="customer-phone">PHONE:</label>
-                        <input type="text" id="customer-phone" placeholder="(773) 555-1234">
+                        <input type="text" id="customer-phone" placeholder="">
                     </div>
                     <div class="field-row mode-invoice-only">
                         <label for="customer-license">DRIVER LICENCE:</label>
-                        <input type="text" id="customer-license" placeholder="L123-4567-890">
+                        <input type="text" id="customer-license" placeholder="">
                     </div>
                 </div>
             </div>
