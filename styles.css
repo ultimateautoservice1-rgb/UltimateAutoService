@@ -123,7 +123,7 @@ body {
 .history-item { border: 1px solid #eee; border-radius: 4px; margin-bottom: 8px; background: #f9f9f9; }
 .history-item strong { color: #007bff; }
 
-/* ENCABEZADO COMPACTO SIN LÍNEAS ABAJO */
+/* ENCABEZADO COMPACTO */
 .compact-header {
     display: flex;
     justify-content: space-between;
