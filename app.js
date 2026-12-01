@@ -46,7 +46,17 @@ const customerLicenseInput = document.getElementById('customer-license');
 const carPlateInput = document.getElementById('car-plate');
 const carVinInput = document.getElementById('car-vin');
 
-const carDetailsInputs = ['car-plate', 'car-year', 'car-make', 'car-model', 'car-mileage', 'customer-phone', 'customer-license', 'car-vin'].map(id => document.getElementById(id));
+const carDetailsInputs = [
+    'car-plate',
+    'car-year',
+    'car-make',
+    'car-model',
+    'car-mileage',
+    'car-vin',
+    'customer-phone',
+    'customer-license'
+].map(id => document.getElementById(id));
+
 const warrantyWarranted = document.getElementById('warranty-warranted');
 const warrantyNotWarranted = document.getElementById('warranty-not-warranted');
 
@@ -629,7 +639,7 @@ window.saveInvoice = async function (shouldPrint = true) {
                 if (supabaseClient) {
                     const { error: clientUpdateErr } = await supabaseClient
                         .from('clientes')
-                        .update({ 
+                        .update({
                             invoices: updatedInvoices,
                             phone: customerPhoneInput.value || clients[clientIndex].phone
                         })
@@ -1034,3 +1044,42 @@ document.getElementById('login-form').addEventListener('submit', async function 
         message.textContent = 'Invalid username or password.';
     }
 });
+
+// --- 11. PROTECCIÓN CONTRA BOTÓN ATRÁS Y CIERRE ACCIDENTAL ---
+(function initBackButtonGuard() {
+    if (!window.history || !window.history.pushState) return;
+
+    window.history.pushState({ appGuard: true }, '', window.location.href);
+
+    window.addEventListener('popstate', function () {
+        window.history.pushState({ appGuard: true }, '', window.location.href);
+
+        const invoiceScreen = document.getElementById('invoice-content');
+        const isEditingInvoice = invoiceScreen && invoiceScreen.classList.contains('active');
+
+        if (isEditingInvoice) {
+            const leave = confirm('¿Seguro que quieres salir de la factura/inspección actual? Los cambios no guardados se perderán.');
+            if (leave && typeof cancelInvoice === 'function') {
+                cancelInvoice();
+            }
+            return;
+        }
+
+        const mainMenu = document.getElementById('main-menu');
+        const appContainerEl = document.getElementById('app-container');
+        if (appContainerEl && appContainerEl.style.display !== 'none' && mainMenu && !mainMenu.classList.contains('active')) {
+            if (typeof showScreen === 'function') {
+                showScreen('main-menu');
+            }
+        }
+    });
+
+    window.addEventListener('beforeunload', function (e) {
+        const invoiceScreen = document.getElementById('invoice-content');
+        const isEditingInvoice = invoiceScreen && invoiceScreen.classList.contains('active');
+        if (isEditingInvoice) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+})();
