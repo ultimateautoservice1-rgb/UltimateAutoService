@@ -456,13 +456,13 @@ button {
 .warranty-and-signature,
 .footer-grid,
 div:has(> .warranty-section):has(> .signature-frame-container) {
-    margin-top: 25px !important;
+    margin-top: auto !important;
     border-top: 1px solid #ddd;
     padding-top: 15px !important;
     display: flex !important;
     flex-direction: row !important;
     justify-content: space-between !important;
-    align-items: flex-start !important;
+    align-items: stretch !important;
     gap: 20px !important;
     width: 100% !important;
     clear: both !important;
@@ -489,6 +489,9 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     padding: 10px;
     border-radius: 4px;
     font-size: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
 }
 
 .signature-frame {
@@ -498,6 +501,9 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     border-radius: 4px;
     text-align: center;
     box-sizing: border-box !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
 }
 
 .signature-line {
@@ -579,6 +585,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     div:has(> .warranty-section):has(> .signature-frame-container) {
         flex-direction: column !important;
         align-items: stretch !important;
+        margin-top: 25px !important;
     }
 
     .warranty-section,
@@ -593,13 +600,14 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
 @media print {
     @page {
         margin: 0.35in !important;
-        size: auto;
+        size: letter portrait;
     }
 
-    body {
+    html, body {
         background-color: #fff !important;
         padding: 0 !important;
         margin: 0 !important;
+        height: 100% !important;
     }
 
     .no-print, #login-overlay, .back-button, #controls, #invoice-viewer-controls, #addItemContainer, #addInspectionContainer, .delete-btn {
@@ -612,7 +620,8 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         padding: 0 !important;
         max-width: 100% !important;
         width: 100% !important;
-        min-height: 9.8in !important;
+        height: 10.2in !important;
+        min-height: 10.2in !important;
         display: flex !important;
         flex-direction: column !important;
         justify-content: space-between !important;
@@ -620,6 +629,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
 
     .screen.active,
     #invoice-template,
+    #viewer-content-area,
     #viewer-content-area > div {
         display: flex !important;
         flex-direction: column !important;
@@ -649,7 +659,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         display: flex !important;
         flex-direction: row !important;
         justify-content: space-between !important;
-        align-items: flex-start !important;
+        align-items: stretch !important;
         width: 100% !important;
     }
 
