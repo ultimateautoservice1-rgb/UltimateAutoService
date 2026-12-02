@@ -454,10 +454,11 @@ button {
 
 .invoice-footer-container,
 .warranty-and-signature,
-.footer-grid {
-    margin-top: 25px;
+.footer-grid,
+div:has(> .warranty-section):has(> .signature-frame-container) {
+    margin-top: 25px !important;
     border-top: 1px solid #ddd;
-    padding-top: 15px;
+    padding-top: 15px !important;
     display: flex !important;
     flex-direction: row !important;
     justify-content: space-between !important;
@@ -473,26 +474,21 @@ button {
     display: table;
 }
 
-.warranty-section {
-    flex: 1 1 48%;
+.warranty-section,
+.signature-frame-container {
     width: 48% !important;
     max-width: 48% !important;
+    flex: 0 0 48% !important;
     float: none !important;
-    display: block !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+}
+
+.warranty-section {
     border: 1px solid #333;
     padding: 10px;
     border-radius: 4px;
     font-size: 10px;
-    box-sizing: border-box !important;
-}
-
-.signature-frame-container {
-    flex: 1 1 48%;
-    width: 48% !important;
-    max-width: 48% !important;
-    float: none !important;
-    display: block !important;
-    box-sizing: border-box !important;
 }
 
 .signature-frame {
@@ -579,7 +575,8 @@ button {
 
     .invoice-footer-container,
     .warranty-and-signature,
-    .footer-grid {
+    .footer-grid,
+    div:has(> .warranty-section):has(> .signature-frame-container) {
         flex-direction: column !important;
         align-items: stretch !important;
     }
@@ -588,6 +585,7 @@ button {
     .signature-frame-container {
         width: 100% !important;
         max-width: 100% !important;
+        flex: 1 1 auto !important;
     }
 }
 
@@ -644,7 +642,8 @@ button {
 
     .invoice-footer-container,
     .warranty-and-signature,
-    .footer-grid {
+    .footer-grid,
+    div:has(> .warranty-section):has(> .signature-frame-container) {
         margin-top: auto !important;
         padding-top: 15px !important;
         display: flex !important;
@@ -658,6 +657,7 @@ button {
     .signature-frame-container {
         width: 48% !important;
         max-width: 48% !important;
+        flex: 0 0 48% !important;
     }
 
     .header-right .field-row input {
