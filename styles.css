@@ -452,48 +452,56 @@ button {
     border-top: 2px solid #333;
 }
 
-/* Pie de página: Warranty a la izquierda, Firma a la derecha */
-.invoice-footer-container {
+.invoice-footer-container,
+.warranty-and-signature,
+.footer-grid {
     margin-top: 25px;
     border-top: 1px solid #ddd;
     padding-top: 15px;
     display: flex !important;
     flex-direction: row !important;
     justify-content: space-between !important;
-    align-items: stretch !important;
-    gap: 20px;
-    width: 100%;
+    align-items: flex-start !important;
+    gap: 20px !important;
+    width: 100% !important;
+    clear: both !important;
+}
+
+.clearfix::after {
+    content: "";
+    clear: both;
+    display: table;
 }
 
 .warranty-section {
     flex: 1 1 48%;
-    max-width: 48%;
+    width: 48% !important;
+    max-width: 48% !important;
+    float: none !important;
+    display: block !important;
     border: 1px solid #333;
     padding: 10px;
     border-radius: 4px;
     font-size: 10px;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    box-sizing: border-box !important;
 }
 
 .signature-frame-container {
     flex: 1 1 48%;
-    max-width: 48%;
-    box-sizing: border-box;
-    display: flex;
+    width: 48% !important;
+    max-width: 48% !important;
+    float: none !important;
+    display: block !important;
+    box-sizing: border-box !important;
 }
 
 .signature-frame {
-    width: 100%;
+    width: 100% !important;
     border: 1px solid #333;
     padding: 10px;
     border-radius: 4px;
     text-align: center;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
+    box-sizing: border-box !important;
 }
 
 .signature-line {
@@ -569,7 +577,9 @@ button {
         width: 100% !important;
     }
 
-    .invoice-footer-container {
+    .invoice-footer-container,
+    .warranty-and-signature,
+    .footer-grid {
         flex-direction: column !important;
         align-items: stretch !important;
     }
@@ -632,20 +642,22 @@ button {
         page-break-inside: avoid !important;
     }
 
-    .invoice-footer-container {
+    .invoice-footer-container,
+    .warranty-and-signature,
+    .footer-grid {
         margin-top: auto !important;
         padding-top: 15px !important;
         display: flex !important;
         flex-direction: row !important;
         justify-content: space-between !important;
-        align-items: stretch !important;
+        align-items: flex-start !important;
         width: 100% !important;
     }
 
     .warranty-section,
     .signature-frame-container {
-        max-width: 48% !important;
         width: 48% !important;
+        max-width: 48% !important;
     }
 
     .header-right .field-row input {
