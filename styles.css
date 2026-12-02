@@ -77,6 +77,9 @@ body {
     border: 1px solid #ddd;
     border-radius: 8px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
 }
 
 .screen {
@@ -84,7 +87,13 @@ body {
 }
 
 .screen.active {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+}
+
+.main-content {
+    flex: 1 0 auto;
 }
 
 /* --- BUTTONS & CONTROLS --- */
@@ -102,6 +111,7 @@ button {
     font-size: 12px;
     font-weight: bold;
     transition: background-color 0.2s;
+    align-self: flex-start;
 }
 
 .back-button:hover {
@@ -420,10 +430,10 @@ button {
     cursor: pointer;
 }
 
-/* --- TOTALES & FOOTER --- */
+/* --- TOTALES & FOOTER (CORREGIDO) --- */
 .totals-box {
-    float: right;
-    width: 250px;
+    margin-left: auto;
+    width: 280px;
     margin-bottom: 20px;
 }
 
@@ -443,9 +453,14 @@ button {
 }
 
 .invoice-footer-container {
-    margin-top: 30px;
+    margin-top: auto;
     border-top: 1px solid #ddd;
     padding-top: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+    width: 100%;
 }
 
 .clearfix::after {
@@ -455,17 +470,17 @@ button {
 }
 
 .warranty-section {
-    float: left;
     width: 48%;
     border: 1px solid #333;
     padding: 10px;
     border-radius: 4px;
     font-size: 10px;
+    box-sizing: border-box;
 }
 
 .signature-frame-container {
-    float: right;
     width: 48%;
+    box-sizing: border-box;
 }
 
 .signature-frame {
@@ -547,12 +562,23 @@ button {
     #addItemForm button {
         width: 100% !important;
     }
+
+    .invoice-footer-container {
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+
+    .warranty-section,
+    .signature-frame-container {
+        width: 100% !important;
+    }
 }
 
-/* --- ESTILOS DE IMPRESIÓN --- */
+/* --- ESTILOS DE IMPRESIÓN (CORREGIDO) --- */
 @media print {
     @page {
         margin: 0.35in !important;
+        size: auto;
     }
 
     body {
@@ -571,9 +597,10 @@ button {
         padding: 0 !important;
         max-width: 100% !important;
         width: 100% !important;
-        min-height: 10.2in !important;
+        min-height: 9.8in !important;
         display: flex !important;
         flex-direction: column !important;
+        justify-content: space-between !important;
     }
 
     .screen.active,
@@ -582,7 +609,7 @@ button {
         display: flex !important;
         flex-direction: column !important;
         flex: 1 1 auto !important;
-        min-height: 100% !important;
+        height: 100% !important;
     }
 
     .main-content {
@@ -601,6 +628,16 @@ button {
     .invoice-footer-container {
         margin-top: auto !important;
         padding-top: 15px !important;
+        display: flex !important;
+        flex-direction: row !important;
+        justify-content: space-between !important;
+        align-items: flex-end !important;
+        width: 100% !important;
+    }
+
+    .warranty-section,
+    .signature-frame-container {
+        width: 48% !important;
     }
 
     .header-right .field-row input {
