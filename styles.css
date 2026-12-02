@@ -430,7 +430,7 @@ button {
     cursor: pointer;
 }
 
-/* --- TOTALES & FOOTER (CORREGIDO) --- */
+/* --- TOTALES & FOOTER --- */
 .totals-box {
     margin-left: auto;
     width: 280px;
@@ -452,42 +452,48 @@ button {
     border-top: 2px solid #333;
 }
 
+/* Pie de página: Warranty a la izquierda, Firma a la derecha */
 .invoice-footer-container {
-    margin-top: auto;
+    margin-top: 25px;
     border-top: 1px solid #ddd;
     padding-top: 15px;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    align-items: stretch !important;
     gap: 20px;
     width: 100%;
 }
 
-.clearfix::after {
-    content: "";
-    clear: both;
-    display: table;
-}
-
 .warranty-section {
-    width: 48%;
+    flex: 1 1 48%;
+    max-width: 48%;
     border: 1px solid #333;
     padding: 10px;
     border-radius: 4px;
     font-size: 10px;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
 }
 
 .signature-frame-container {
-    width: 48%;
+    flex: 1 1 48%;
+    max-width: 48%;
     box-sizing: border-box;
+    display: flex;
 }
 
 .signature-frame {
+    width: 100%;
     border: 1px solid #333;
     padding: 10px;
     border-radius: 4px;
     text-align: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
 }
 
 .signature-line {
@@ -571,10 +577,11 @@ button {
     .warranty-section,
     .signature-frame-container {
         width: 100% !important;
+        max-width: 100% !important;
     }
 }
 
-/* --- ESTILOS DE IMPRESIÓN (CORREGIDO) --- */
+/* --- ESTILOS DE IMPRESIÓN --- */
 @media print {
     @page {
         margin: 0.35in !important;
@@ -631,12 +638,13 @@ button {
         display: flex !important;
         flex-direction: row !important;
         justify-content: space-between !important;
-        align-items: flex-end !important;
+        align-items: stretch !important;
         width: 100% !important;
     }
 
     .warranty-section,
     .signature-frame-container {
+        max-width: 48% !important;
         width: 48% !important;
     }
 
