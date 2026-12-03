@@ -682,25 +682,49 @@ window.viewSavedInvoiceFromVehicle = function (invoiceId, clientId) {
     }
 };
 
-// --- 7. MODE & FORM LOGIC ---
+// --- 7. MODE & FORM LOGIC CON INTERACTIVIDAD EN BANNER ---
+window.toggleCurrentPaymentStatusInteractive = function () {
+    if (currentDocMode === 'inspection') return;
+
+    if (currentPaymentStatus === 'paid') {
+        const confirmChange = confirm("¿Estás seguro de cambiar el estado de esta factura a PENDIENTE (SIN PAGAR)? El banner se pondrá rojo.");
+        if (confirmChange) {
+            currentPaymentStatus = 'pending';
+            updatePaymentStatusBanner();
+        }
+    } else {
+        const confirmChange = confirm("¿Estás seguro de cambiar el estado de esta factura a PAGADA? El banner se pondrá verde.");
+        if (confirmChange) {
+            currentPaymentStatus = 'paid';
+            updatePaymentStatusBanner();
+        }
+    }
+};
+
 function updatePaymentStatusBanner() {
     const banner = document.getElementById('payment-status-banner');
     if (!banner) return;
+
     if (currentDocMode === 'inspection') {
         banner.style.display = 'none';
         return;
     }
+
     banner.style.display = 'block';
+    banner.style.cursor = 'pointer';
+    banner.title = 'Toca aquí para cambiar entre PAGADA y PENDIENTE';
+    banner.onclick = window.toggleCurrentPaymentStatusInteractive;
+
     if (currentPaymentStatus === 'pending') {
-        banner.style.backgroundColor = '#fff3cd';
-        banner.style.color = '#856404';
-        banner.style.border = '1px solid #ffeeba';
-        banner.innerHTML = '⏳ <strong>FACTURA PENDIENTE (SIN PAGAR):</strong> Quedará registrada como deuda en el historial del cliente y en la sección de Deudas.';
+        banner.style.backgroundColor = '#f8d7da';
+        banner.style.color = '#842029';
+        banner.style.border = '1px solid #f5c2c7';
+        banner.innerHTML = '🔴 <strong>FACTURA PENDIENTE / SIN PAGAR:</strong> Quedará registrada como deuda en el historial. <span style="font-size:11px; text-decoration:underline; margin-left:10px;">(Toca aquí para cambiar a PAGADA)</span>';
     } else {
         banner.style.backgroundColor = '#d1e7dd';
         banner.style.color = '#0f5132';
         banner.style.border = '1px solid #badbcc';
-        banner.innerHTML = '✅ <strong>FACTURA PAGADA:</strong> Registrada como cobrada.';
+        banner.innerHTML = '✅ <strong>FACTURA PAGADA:</strong> Registrada como cobrada. <span style="font-size:11px; text-decoration:underline; margin-left:10px;">(Toca aquí para cambiar a PENDIENTE)</span>';
     }
 }
 
@@ -1575,7 +1599,7 @@ function renderClientDebtsSection(client, invoices) {
     });
 }
 
-// CAMBIAR ESTADO DE PAGO (INTERRUPTOR PAGADA / PENDIENTE)
+// CAMBIAR ESTADO DE PAGO (INTERRUPTOR PAGADA / PENDIENTE CON MENSAJE DE CONFIRMACIÓN)
 window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
     const clients = loadClients();
     const clientIndex = clients.findIndex(c => c.id === clientId);
@@ -1588,8 +1612,8 @@ window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
     const currentlyPending = isInvoicePending(targetInv);
     const newStatus = currentlyPending ? 'paid' : 'pending';
     const confirmMsg = currentlyPending
-        ? `¿Marcar la factura ${formatInvoiceNumber(invoiceId)} como PAGADA?`
-        : `¿Marcar la factura ${formatInvoiceNumber(invoiceId)} como PENDIENTE DE PAGO (DEUDA)?`;
+        ? `¿Seguro que deseas cambiar la factura ${formatInvoiceNumber(invoiceId)} a PAGADA?`
+        : `¿Seguro que deseas cambiar la factura ${formatInvoiceNumber(invoiceId)} a PENDIENTE / SIN PAGAR?`;
 
     if (!confirm(confirmMsg)) return;
 
@@ -1615,7 +1639,7 @@ window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
 
     await refreshClientsCache();
 
-    // Actualizar la factura que se está viendo en pantalla si está abierta
+    // Actualizar factura visible si está desplegada en el visor
     if (currentlyViewedInvoice && currentlyViewedInvoice.id === invoiceId) {
         currentlyViewedInvoice.paymentStatus = newStatus;
         currentlyViewedInvoice.isPending = (newStatus === 'pending');
@@ -2000,10 +2024,10 @@ window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen
         banner.title = 'Haz clic para cambiar el estado de pago';
 
         if (pending) {
-            banner.style.backgroundColor = '#fff3cd';
-            banner.style.color = '#856404';
-            banner.style.border = '1px solid #ffeeba';
-            banner.innerHTML = '⏳ <strong>FACTURA PENDIENTE / DEUDA SIN PAGAR</strong> <span style="font-size:11px; text-decoration:underline; margin-left:10px;">(Toca aquí para marcar como PAGADA)</span>';
+            banner.style.backgroundColor = '#f8d7da';
+            banner.style.color = '#842029';
+            banner.style.border = '1px solid #f5c2c7';
+            banner.innerHTML = '🔴 <strong>FACTURA PENDIENTE / DEUDA SIN PAGAR</strong> <span style="font-size:11px; text-decoration:underline; margin-left:10px;">(Toca aquí para marcar como PAGADA)</span>';
         } else {
             banner.style.backgroundColor = '#d1e7dd';
             banner.style.color = '#0f5132';
