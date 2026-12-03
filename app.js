@@ -1581,7 +1581,7 @@ function renderClientDebtsSection(client, invoices) {
         card.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
                 <div>
-                    <div style="font-weight:bold; color:#842029;">⏳ ${formatInvoiceNumber(inv.id)} — ${escapeHtml(inv.date)}</div>
+                    <div style="font-weight:bold; color:#842029; cursor:pointer; text-decoration:underline;" onclick="openInvoiceFromDebts(${client.id}, ${inv.id})">⏳ ${formatInvoiceNumber(inv.id)} — ${escapeHtml(inv.date)} (Abrir Factura)</div>
                     <div style="font-size:12px; color:#555; margin-top:2px;">
                         Vehículo: ${escapeHtml(`${inv.carDetails?.year || ''} ${inv.carDetails?.make || ''} ${inv.carDetails?.model || ''} ${inv.carDetails?.plate ? '(' + inv.carDetails.plate + ')' : ''}`.trim() || 'N/A')}
                     </div>
@@ -1589,7 +1589,7 @@ function renderClientDebtsSection(client, invoices) {
                 </div>
                 <div style="text-align:right;">
                     <div style="font-weight:bold; color:#dc3545; font-size:14px; margin-bottom:8px;">${escapeHtml(inv.totalDue || '$0.00')}</div>
-                    <button type="button" onclick="markInvoiceAsPaid(${client.id}, ${inv.id})" style="background:#28a745; color:#fff; border:none; padding:6px 10px; border-radius:4px; font-size:11px; font-weight:bold;">
+                    <button type="button" onclick="markInvoiceAsPaid(${client.id}, ${inv.id})" style="background:#28a745; color:#fff; border:none; padding:6px 10px; border-radius:4px; font-size:11px; font-weight:bold; cursor:pointer;">
                         ✅ Marcar Pagada
                     </button>
                 </div>
@@ -1599,14 +1599,33 @@ function renderClientDebtsSection(client, invoices) {
     });
 }
 
+// Abrir factura desde pantalla de Deudas
+window.openInvoiceFromDebts = function (clientId, invoiceId) {
+    const clients = loadClients();
+    const client = clients.find(c => Number(c.id) === Number(clientId));
+    if (!client) return;
+    const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
+    if (!inv) return;
+    currentClient = client;
+    viewSavedInvoice(inv, 'debts-screen');
+};
+
+// Ir al historial del cliente desde pantalla de Deudas
+window.openClientFromDebts = function (clientId) {
+    const clients = loadClients();
+    const client = clients.find(c => Number(c.id) === Number(clientId));
+    if (!client) return;
+    showClientHistory(client.id);
+};
+
 // CAMBIAR ESTADO DE PAGO (INTERRUPTOR PAGADA / PENDIENTE CON MENSAJE DE CONFIRMACIÓN)
 window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
     const clients = loadClients();
-    const clientIndex = clients.findIndex(c => c.id === clientId);
+    const clientIndex = clients.findIndex(c => Number(c.id) === Number(clientId));
     if (clientIndex === -1) return;
 
     const clientObj = clients[clientIndex];
-    const targetInv = (clientObj.invoices || []).find(i => i.id === invoiceId);
+    const targetInv = (clientObj.invoices || []).find(i => Number(i.id) === Number(invoiceId));
     if (!targetInv) return;
 
     const currentlyPending = isInvoicePending(targetInv);
@@ -1618,7 +1637,7 @@ window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
     if (!confirm(confirmMsg)) return;
 
     const updatedInvoices = (clientObj.invoices || []).map(inv => {
-        if (inv.id === invoiceId) {
+        if (Number(inv.id) === Number(invoiceId)) {
             return { ...inv, paymentStatus: newStatus, isPending: (newStatus === 'pending') };
         }
         return inv;
@@ -1640,9 +1659,12 @@ window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
     await refreshClientsCache();
 
     // Actualizar factura visible si está desplegada en el visor
-    if (currentlyViewedInvoice && currentlyViewedInvoice.id === invoiceId) {
-        currentlyViewedInvoice.paymentStatus = newStatus;
-        currentlyViewedInvoice.isPending = (newStatus === 'pending');
+    if (currentlyViewedInvoice && Number(currentlyViewedInvoice.id) === Number(invoiceId)) {
+        currentlyViewedInvoice = {
+            ...currentlyViewedInvoice,
+            paymentStatus: newStatus,
+            isPending: (newStatus === 'pending')
+        };
         viewSavedInvoice(currentlyViewedInvoice, previousViewerScreen);
     }
 };
@@ -1681,7 +1703,10 @@ window.renderDebtsScreen = function () {
                 jobsOwed += 1;
                 moneyOwed += parseMoneyNumber(inv.totalDue);
                 items.forEach(it => {
-                    workDescriptions.push(`${formatInvoiceNumber(inv.id)}: ${it.description} (${it.cost || ''})`);
+                    workDescriptions.push({
+                        invoiceId: inv.id,
+                        text: `${formatInvoiceNumber(inv.id)}: ${it.description} (${it.cost || ''})`
+                    });
                 });
             });
 
@@ -1715,9 +1740,19 @@ window.renderDebtsScreen = function () {
         const card = document.createElement('div');
         card.className = 'debtor-card';
 
-        const worksHtml = d.workDescriptions.map(desc => `<li>${escapeHtml(desc)}</li>`).join('');
-        const settleButtonsHtml = d.pendingInvs.map(inv => `
-            <button type="button" onclick="markInvoiceAsPaid(${d.client.id}, ${inv.id})" style="background:#28a745; color:#fff; border:none; padding:5px 10px; border-radius:4px; font-size:11px; font-weight:bold; margin-left:6px; margin-top:4px;">
+        const worksHtml = d.workDescriptions.map(w => `
+            <li>
+                <span style="cursor:pointer; color:#0056b3; text-decoration:underline; font-weight:500;" onclick="openInvoiceFromDebts(${d.client.id}, ${w.invoiceId})">
+                    ${escapeHtml(w.text)}
+                </span>
+            </li>
+        `).join('');
+
+        const invoiceLinksHtml = d.pendingInvs.map(inv => `
+            <button type="button" onclick="openInvoiceFromDebts(${d.client.id}, ${inv.id})" style="background:#0d6efd; color:#fff; border:none; padding:5px 10px; border-radius:4px; font-size:11px; font-weight:bold; margin-left:6px; margin-top:4px; cursor:pointer;">
+                📄 Ver ${formatInvoiceNumber(inv.id)}
+            </button>
+            <button type="button" onclick="markInvoiceAsPaid(${d.client.id}, ${inv.id})" style="background:#28a745; color:#fff; border:none; padding:5px 10px; border-radius:4px; font-size:11px; font-weight:bold; margin-left:6px; margin-top:4px; cursor:pointer;">
                 ✅ Cobrar ${formatInvoiceNumber(inv.id)} (${escapeHtml(inv.totalDue || '')})
             </button>
         `).join('');
@@ -1726,16 +1761,18 @@ window.renderDebtsScreen = function () {
             <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
                 <div>
                     <div style="font-size:15px; font-weight:bold; color:#222;">
-                        👤 ${escapeHtml(d.client.name)}
+                        <span style="cursor:pointer; color:#0056b3; text-decoration:underline;" onclick="openClientFromDebts(${d.client.id})" title="Toca para ver registros del cliente">
+                            👤 ${escapeHtml(d.client.name)}
+                        </span>
                         <span class="debt-count-pill">${d.jobsOwed} trabajo(s) pendiente(s)</span>
                     </div>
                     <div style="font-size:12px; color:#666; margin-top:2px;">Tel: ${escapeHtml(d.client.phone || 'N/A')}</div>
-                    <div style="font-size:12px; font-weight:bold; color:#842029; margin-top:8px;">Trabajos que debe:</div>
+                    <div style="font-size:12px; font-weight:bold; color:#842029; margin-top:8px;">Trabajos que debe (toca para abrir factura):</div>
                     <ul style="margin:4px 0 0 18px; font-size:12px; color:#333;">${worksHtml}</ul>
                 </div>
                 <div style="text-align:right;">
                     <div style="font-size:16px; font-weight:bold; color:#dc3545;">Debe: ${formatPrice(d.moneyOwed)}</div>
-                    <div style="margin-top:6px;">${settleButtonsHtml}</div>
+                    <div style="margin-top:6px;">${invoiceLinksHtml}</div>
                 </div>
             </div>
         `;
@@ -1923,7 +1960,7 @@ window.renderStartupNotesBanner = function () {
 // --- 8C. CLIENT HISTORY VIEW ---
 window.showClientHistory = function (clientId) {
     const clients = loadClients();
-    const client = clients.find(c => c.id === clientId);
+    const client = clients.find(c => Number(c.id) === Number(clientId));
 
     if (!client) return;
     currentClient = client;
@@ -2017,31 +2054,6 @@ window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen
     target.querySelector('#invoiceNumberDisplay').textContent = formatInvoiceNumber(invoice.id);
     target.querySelector('#currentDate').textContent = invoice.date;
 
-    const banner = target.querySelector('#payment-status-banner');
-    if (banner && !isInspection) {
-        banner.style.display = 'block';
-        banner.style.cursor = 'pointer';
-        banner.title = 'Haz clic para cambiar el estado de pago';
-
-        if (pending) {
-            banner.style.backgroundColor = '#f8d7da';
-            banner.style.color = '#842029';
-            banner.style.border = '1px solid #f5c2c7';
-            banner.innerHTML = '🔴 <strong>FACTURA PENDIENTE / DEUDA SIN PAGAR</strong> <span style="font-size:11px; text-decoration:underline; margin-left:10px;">(Toca aquí para marcar como PAGADA)</span>';
-        } else {
-            banner.style.backgroundColor = '#d1e7dd';
-            banner.style.color = '#0f5132';
-            banner.style.border = '1px solid #badbcc';
-            banner.innerHTML = '✅ <strong>FACTURA PAGADA</strong> <span style="font-size:11px; text-decoration:underline; margin-left:10px;">(Toca aquí para marcar como PENDIENTE)</span>';
-        }
-
-        banner.onclick = function () {
-            if (currentClient && currentClient.id) {
-                toggleInvoicePaymentStatus(currentClient.id, invoice.id);
-            }
-        };
-    }
-
     const details = invoice.carDetails || {};
     target.querySelector('#car-year').value = details.year || '';
     target.querySelector('#car-make').value = details.make || '';
@@ -2108,6 +2120,49 @@ window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen
         target.querySelector('#addInspectionContainer').style.display = 'none';
     }
 
+    // Banner / botón interactivo de pago en el visor de factura
+    let viewerBanner = target.querySelector('#payment-status-banner');
+    if (!viewerBanner && !isInspection) {
+        viewerBanner = document.createElement('div');
+        viewerBanner.id = 'payment-status-banner';
+        viewerBanner.style.padding = '12px 16px';
+        viewerBanner.style.borderRadius = '6px';
+        viewerBanner.style.marginBottom = '15px';
+        viewerBanner.style.fontSize = '13px';
+        viewerBanner.style.textAlign = 'center';
+        const invoiceBox = target.querySelector('#invoice-template') || target.firstElementChild;
+        if (invoiceBox) {
+            invoiceBox.insertBefore(viewerBanner, invoiceBox.firstChild);
+        }
+    }
+
+    if (viewerBanner && !isInspection) {
+        viewerBanner.style.display = 'block';
+        viewerBanner.style.cursor = 'pointer';
+        viewerBanner.style.pointerEvents = 'auto';
+        viewerBanner.title = 'Toca aquí para cambiar entre PAGADA y PENDIENTE';
+
+        if (pending) {
+            viewerBanner.style.backgroundColor = '#dc3545';
+            viewerBanner.style.color = '#ffffff';
+            viewerBanner.style.border = '1px solid #b02a37';
+            viewerBanner.innerHTML = '🔴 <strong>FACTURA PENDIENTE / SIN PAGAR</strong> <span style="font-size:12px; text-decoration:underline; margin-left:10px;">(Toca aquí para marcar como PAGADA)</span>';
+        } else {
+            viewerBanner.style.backgroundColor = '#28a745';
+            viewerBanner.style.color = '#ffffff';
+            viewerBanner.style.border = '1px solid #1e7e34';
+            viewerBanner.innerHTML = '✅ <strong>FACTURA PAGADA</strong> <span style="font-size:12px; text-decoration:underline; margin-left:10px;">(Toca aquí para pasar a PENDIENTE)</span>';
+        }
+
+        viewerBanner.onclick = function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (currentClient && currentClient.id) {
+                toggleInvoicePaymentStatus(currentClient.id, invoice.id);
+            }
+        };
+    }
+
     showScreen('invoice-viewer');
 };
 
@@ -2118,6 +2173,8 @@ window.goBackFromViewer = function () {
         showScreen('vehicle-history-screen');
     } else if (previousViewerScreen === 'monthly-summary-screen') {
         showScreen('monthly-summary-screen');
+    } else if (previousViewerScreen === 'debts-screen') {
+        showScreen('debts-screen');
     } else if (currentClient && currentClient.id) {
         showClientHistory(currentClient.id);
     } else {
