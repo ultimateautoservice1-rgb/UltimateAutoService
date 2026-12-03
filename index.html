@@ -30,8 +30,14 @@
     <div id="main-menu" class="screen active">
         <h2>Main Menu</h2>
         <div class="menu-grid">
-            <button class="menu-button" onclick="showScreen('select-client-invoice')">
+            <button class="menu-button" onclick="openNewInvoiceFlow('paid')">
                 📄 Facturación
+            </button>
+            <button class="menu-button" style="background-color: #fd7e14;" onclick="openNewInvoiceFlow('pending')">
+                ⏳ Factura Pendiente
+            </button>
+            <button class="menu-button" style="background-color: #dc3545;" onclick="showScreen('debts-screen')">
+                💳 Deudas
             </button>
             <button class="menu-button" style="background-color: #28a745;" onclick="startNewInspection()">
                 📋 Inspecciones
@@ -41,6 +47,12 @@
             </button>
             <button class="menu-button" style="background-color: #17a2b8;" onclick="showScreen('search-invoices-screen')">
                 🔍 Buscar Factura
+            </button>
+            <button class="menu-button" style="background-color: #6610f2;" onclick="showScreen('monthly-summary-screen')">
+                📅 Trabajos por Mes
+            </button>
+            <button class="menu-button" style="background-color: #6c757d;" onclick="showScreen('notes-screen')">
+                📝 Notas
             </button>
         </div>
 
@@ -56,6 +68,37 @@
             </button>
             <input type="file" id="import-json-file" accept=".json,application/json" style="display:none;" onchange="handleImportBackupFile(event)">
         </div>
+    </div>
+
+    <!-- PANTALLA DE DEUDAS Y TRABAJOS PENDIENTES -->
+    <div id="debts-screen" class="screen">
+        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>💳 Deudas y Trabajos Pendientes por Cobrar</h2>
+        <div id="debts-global-summary" class="debt-summary-banner"></div>
+        <div id="debts-list-container"></div>
+    </div>
+
+    <!-- PANTALLA DE TRABAJOS POR MES (GENERAL) -->
+    <div id="monthly-summary-screen" class="screen">
+        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>📅 Trabajos Realizados por Mes</h2>
+        <div id="global-monthly-list"></div>
+    </div>
+
+    <!-- PANTALLA DE NOTAS / RECORDATORIOS -->
+    <div id="notes-screen" class="screen">
+        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>📝 Notas y Recordatorios del Taller</h2>
+
+        <div class="note-form-box">
+            <input type="text" id="note-title-input" placeholder="Título o asunto (Ej. Pedir balatas para Camry)..." style="width:100%; padding:8px 10px; margin-bottom:8px; border:1px solid #ccc; border-radius:4px;">
+            <textarea id="note-text-input" rows="2" placeholder="Escribe lo que no debes olvidar..." style="width:100%; padding:8px 10px; margin-bottom:10px; border:1px solid #ccc; border-radius:4px; font-family:Arial,sans-serif;"></textarea>
+            <button type="button" onclick="addNoteReminder()" style="background:#28a745; color:#fff; border:none; padding:8px 16px; border-radius:4px; font-weight:bold;">
+                + Guardar Nota
+            </button>
+        </div>
+
+        <div id="notes-list"></div>
     </div>
 
     <!-- PANTALLA DE BÚSQUEDA GLOBAL -->
@@ -134,7 +177,7 @@
     <!-- PANTALLA SELECCIONAR CLIENTE PARA NUEVA FACTURA -->
     <div id="select-client-invoice" class="screen">
         <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
-        <h2>📄 Start New Invoice - Select Client</h2>
+        <h2 id="select-client-title">📄 Start New Invoice - Select Client</h2>
 
         <div id="select-client-controls">
             <input type="text" id="invoice-client-search" placeholder="Search client for billing..." onkeyup="searchClientsForInvoice()">
@@ -143,17 +186,38 @@
         <div class="client-list" id="invoice-client-list"></div>
     </div>
 
-    <!-- PANTALLA VEHÍCULOS DEL CLIENTE -->
+    <!-- PANTALLA HISTORIAL DEL CLIENTE (VEHÍCULOS, TRABAJOS POR MES Y DEUDAS) -->
     <div id="client-history-screen" class="screen">
         <button class="back-button" onclick="showScreen('clients-screen')">← Back to Clients</button>
         <h2 id="history-client-name"></h2>
-        <p>Vehículos registrados (Click para ver historial de trabajos):</p>
-        <div id="history-list"></div>
+
+        <div class="client-subtabs">
+            <button type="button" id="tab-client-vehicles" class="subtab-btn active-tab" onclick="switchClientHistoryTab('vehicles')">🚗 Vehículos</button>
+            <button type="button" id="tab-client-monthly" class="subtab-btn" onclick="switchClientHistoryTab('monthly')">📅 Trabajos por Mes</button>
+            <button type="button" id="tab-client-debts" class="subtab-btn" onclick="switchClientHistoryTab('debts')">💳 Deudas / Pendientes</button>
+        </div>
+
+        <div id="client-vehicles-panel">
+            <p>Vehículos registrados (Click para ver historial de trabajos):</p>
+            <div id="history-list"></div>
+        </div>
+
+        <div id="client-monthly-panel" style="display:none;">
+            <p>Trabajos realizados con este cliente agrupados por mes:</p>
+            <div id="client-monthly-list"></div>
+        </div>
+
+        <div id="client-debts-panel" style="display:none;">
+            <p>Facturas y trabajos pendientes de pago de este cliente:</p>
+            <div id="client-debts-list"></div>
+        </div>
     </div>
 
     <!-- PANTALLA PRINCIPAL DE FACTURA / INSPECCIÓN -->
     <div id="invoice-content" class="screen">
         <button class="back-button" onclick="cancelInvoice()">← Cancel & Back</button>
+
+        <div id="payment-status-banner" style="display:none; padding:10px 14px; border-radius:6px; margin-bottom:12px; font-size:12px;"></div>
 
         <div id="controls">
             <button id="save-only-invoice-btn" onclick="saveInvoice(false)">💾 Guardar sin imprimir</button>
