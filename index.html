@@ -5,28 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ULTIMATE AUTO HAUZ - Client & Invoice System</title>
 
-    <!-- Supabase JS Client desde CDN -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <style>
         * {
             box-sizing: border-box;
-            font-family: Arial, sans-serif;
+            font-family: Arial, Helvetica, sans-serif;
         }
 
         body {
             background-color: #f4f6f9;
             margin: 0;
             padding: 20px;
+            color: #222;
         }
 
         .container {
-            max-width: 950px;
+            max-width: 960px;
             margin: 0 auto;
             background: #ffffff;
             padding: 25px;
             border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
         }
 
         .screen {
@@ -37,153 +37,188 @@
             display: block;
         }
 
-        h1, h2, h3 {
-            color: #1e293b;
+        h1, h2, h3, h4 {
             margin-top: 0;
+            color: #1f2937;
         }
 
-        /* BANNER DE NOTAS EN MENÚ */
-        .startup-notes-banner {
-            background-color: #fef3c7;
-            border: 1px solid #f59e0b;
-            border-radius: 8px;
-            padding: 15px;
-            margin-bottom: 20px;
-        }
-
-        .startup-notes-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 10px;
-        }
-
-        .startup-notes-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: #ffffff;
-            padding: 8px 12px;
-            border-radius: 6px;
-            margin-top: 6px;
-            border: 1px solid #fde68a;
-        }
-
-        /* BOTONES DE MENÚ Y NAVEGACIÓN */
         .btn {
             display: inline-block;
-            padding: 10px 18px;
+            padding: 9px 16px;
             border: none;
-            border-radius: 6px;
+            border-radius: 5px;
             cursor: pointer;
             font-weight: bold;
-            font-size: 14px;
-            text-align: center;
-            transition: background 0.2s;
+            font-size: 13px;
         }
 
-        .btn-primary { background-color: #007bff; color: white; }
-        .btn-primary:hover { background-color: #0056b3; }
-        .btn-success { background-color: #28a745; color: white; }
+        .btn-primary { background-color: #007bff; color: #fff; }
+        .btn-primary:hover { background-color: #0069d9; }
+        .btn-success { background-color: #28a745; color: #fff; }
         .btn-success:hover { background-color: #218838; }
         .btn-warning { background-color: #ffc107; color: #212529; }
-        .btn-secondary { background-color: #6c757d; color: white; }
+        .btn-secondary { background-color: #6c757d; color: #fff; }
         .btn-secondary:hover { background-color: #5a6268; }
-        .btn-danger { background-color: #dc3545; color: white; }
-        .btn-dark { background-color: #343a40; color: white; }
+        .btn-danger { background-color: #dc3545; color: #fff; }
 
         .menu-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 15px;
-            margin-top: 20px;
+            gap: 14px;
+            margin-top: 18px;
         }
 
         .menu-btn {
-            padding: 20px;
-            font-size: 16px;
+            padding: 16px;
+            font-size: 15px;
             text-align: left;
-            border-radius: 8px;
-            border: 1px solid #e2e8f0;
-            background: #f8fafc;
-            color: #1e293b;
+            border-radius: 6px;
+            border: 1px solid #d1d5db;
+            background: #f9fafb;
+            color: #111827;
             cursor: pointer;
             font-weight: bold;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            transition: all 0.2s;
         }
 
         .menu-btn:hover {
-            background: #e2e8f0;
-            transform: translateY(-2px);
+            background: #eef2f7;
         }
 
-        /* CLIENT LIST & HISTORY */
+        .menu-btn small {
+            display: block;
+            font-size: 12px;
+            font-weight: normal;
+            color: #6b7280;
+            margin-top: 4px;
+        }
+
         .client-item, .history-item {
             padding: 12px;
-            border-bottom: 1px solid #eee;
+            border-bottom: 1px solid #e5e7eb;
             cursor: pointer;
         }
 
         .client-item:hover, .history-item:hover {
-            background-color: #f8f9fa;
+            background-color: #f9fafb;
         }
 
-        /* NAVEGACIÓN POR BOTONES DE PLACA */
-        .plate-buttons-grid, .month-buttons-grid {
+        .month-buttons-grid, .plate-buttons-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
             gap: 12px;
-            margin-top: 15px;
+            margin-top: 14px;
         }
 
-        .plate-select-btn, .month-select-btn {
-            background: #ffffff;
-            border: 2px solid #007bff;
-            border-radius: 8px;
+        .month-select-btn, .plate-select-btn {
+            background: #fff;
+            border: 1px solid #007bff;
+            border-radius: 6px;
             padding: 12px;
             cursor: pointer;
             text-align: left;
-            transition: all 0.2s;
         }
 
-        .plate-select-btn:hover, .month-select-btn:hover {
+        .month-select-btn:hover, .plate-select-btn:hover {
             background: #e8f4ff;
-            transform: translateY(-2px);
         }
 
-        .plate-btn-title {
-            font-size: 15px;
+        .month-btn-title, .plate-btn-title {
+            font-size: 14px;
             font-weight: bold;
             color: #007bff;
         }
 
-        .plate-btn-meta {
+        .month-btn-meta, .plate-btn-meta {
             font-size: 12px;
             color: #555;
-            margin-top: 4px;
+            margin-top: 3px;
         }
 
-        .plate-btn-total {
+        .month-btn-total, .plate-btn-total {
             font-size: 14px;
             font-weight: bold;
             color: #28a745;
             margin-top: 6px;
         }
 
-        /* TARJETAS DE TRABAJO Y DEUDAS */
-        .debtor-card, .debt-invoice-card, .note-card, .month-group-card {
-            background: #fff;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            padding: 15px;
-            margin-bottom: 12px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+        .drilldown-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            background: #e8f4ff;
+            border: 1px solid #b8daff;
+            padding: 10px 14px;
+            border-radius: 6px;
+            margin-bottom: 14px;
         }
 
-        .note-done {
-            background: #f8fafc;
-            opacity: 0.7;
+        .drill-back-btn {
+            background: #007bff;
+            color: #fff;
+            border: none;
+            padding: 6px 11px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .drill-client-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fff;
+            border: 1px solid #d1d5db;
+            padding: 12px 14px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            cursor: pointer;
+        }
+
+        .drill-client-card:hover {
+            background: #f9fafb;
+        }
+
+        .month-group-card, .debtor-card, .debt-invoice-card, .note-card {
+            background: #fff;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            padding: 14px;
+            margin-bottom: 12px;
+        }
+
+        .month-work-row {
+            padding: 10px 0;
+            border-bottom: 1px solid #e5e7eb;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+        }
+
+        .month-work-row:last-child {
+            border-bottom: none;
+        }
+
+        .month-work-row:hover {
+            background: #f9fafb;
+        }
+
+        .debt-summary-banner {
+            background: #f8d7da;
+            color: #842029;
+            border: 1px solid #f5c2c7;
+            padding: 10px 14px;
+            border-radius: 6px;
+            margin-bottom: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
         }
 
         .debt-count-pill {
@@ -197,97 +232,69 @@
             margin-left: 8px;
         }
 
-        .debt-summary-banner {
-            background: #f8d7da;
-            color: #842029;
-            border: 1px solid #f5c2c7;
-            padding: 12px;
-            border-radius: 8px;
-            margin-bottom: 15px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
+        .note-done {
+            background: #f9fafb;
+            opacity: 0.72;
         }
 
-        .drilldown-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: #e8f4ff;
-            border: 1px solid #b8daff;
-            padding: 10px 15px;
-            border-radius: 8px;
-            margin-bottom: 15px;
-        }
-
-        .drill-back-btn {
-            background: #007bff;
-            color: #fff;
-            border: none;
-            padding: 6px 12px;
-            border-radius: 4px;
-            font-size: 12px;
-            font-weight: bold;
-            cursor: pointer;
-        }
-
-        .drill-client-card {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: #fff;
-            border: 1px solid #ddd;
-            padding: 12px 15px;
+        .startup-notes-banner {
+            background-color: #fffbeb;
+            border: 1px solid #f59e0b;
             border-radius: 6px;
-            margin-bottom: 8px;
-            cursor: pointer;
+            padding: 12px 14px;
+            margin-top: 15px;
         }
 
-        .drill-client-card:hover {
-            background: #f8f9fa;
-        }
-
-        .month-work-row {
-            padding: 10px;
-            border-bottom: 1px solid #f0f0f0;
-            cursor: pointer;
+        .startup-notes-header {
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
         }
 
-        .month-work-row:hover {
-            background: #fafafa;
+        .startup-notes-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            background: #fff;
+            padding: 8px 10px;
+            border-radius: 5px;
+            margin-top: 6px;
+            border: 1px solid #fde68a;
         }
 
-        /* PESTAÑAS */
         .tabs-header {
             display: flex;
-            gap: 10px;
-            border-bottom: 2px solid #e2e8f0;
-            margin-bottom: 15px;
+            gap: 8px;
+            border-bottom: 2px solid #e5e7eb;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
         }
 
         .tab-btn {
-            padding: 8px 16px;
-            background: none;
-            border: none;
-            border-bottom: 3px solid transparent;
+            padding: 8px 14px;
+            background: #f3f4f6;
+            border: 1px solid #d1d5db;
+            border-bottom: none;
+            border-radius: 5px 5px 0 0;
             font-weight: bold;
-            color: #64748b;
+            color: #4b5563;
             cursor: pointer;
         }
 
         .tab-btn.active-tab {
-            color: #007bff;
-            border-bottom-color: #007bff;
+            background: #007bff;
+            color: #fff;
+            border-color: #007bff;
         }
 
-        /* OVERLAY LOGIN */
         #login-overlay {
             position: fixed;
-            top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(15, 23, 42, 0.95);
+            inset: 0;
+            background: rgba(0, 0, 0, 0.75);
             display: flex;
             justify-content: center;
             align-items: center;
@@ -295,143 +302,137 @@
         }
 
         .login-box {
-            background: white;
-            padding: 30px;
-            border-radius: 12px;
+            background: #fff;
+            padding: 25px;
+            border-radius: 8px;
             width: 320px;
             text-align: center;
         }
 
         .login-box input {
             width: 100%;
-            padding: 10px;
+            padding: 9px;
             margin: 8px 0;
             border: 1px solid #ccc;
-            border-radius: 6px;
+            border-radius: 4px;
         }
 
-        /* HERRAMIENTAS INVOICE */
         table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 15px;
+            margin-top: 14px;
         }
 
         th, td {
-            border: 1px solid #cbd5e1;
-            padding: 8px 10px;
+            border: 1px solid #d1d5db;
+            padding: 8px;
         }
 
-        th { background: #f1f5f9; }
+        th {
+            background: #f3f4f6;
+        }
 
         .text-center { text-align: center; }
         .text-right { text-align: right; }
-        .delete-btn { color: red; font-weight: bold; cursor: pointer; }
+        .delete-btn { color: #dc3545; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
 
-    <!-- LOGIN OVERLAY -->
     <div id="login-overlay">
         <div class="login-box">
             <h2>ULTIMATE AUTO SERVICE</h2>
             <form id="login-form">
                 <input type="text" id="username" placeholder="Usuario" required>
                 <input type="password" id="password" placeholder="Contraseña" required>
-                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px;">Entrar</button>
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 8px;">Entrar</button>
             </form>
-            <p id="login-message" style="color: red; margin-top: 10px; font-size: 12px;"></p>
+            <p id="login-message" style="color: #dc3545; margin-top: 10px; font-size: 12px;"></p>
         </div>
     </div>
 
-    <!-- MAIN APP CONTAINER -->
     <div class="container" id="app-container" style="display: none;">
 
-        <!-- 1. PANTALLA PRINCIPAL (MENÚ) -->
+        <!-- MENÚ PRINCIPAL -->
         <div id="main-menu" class="screen active">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid #e5e7eb; padding-bottom: 12px;">
                 <div>
                     <h1 style="margin: 0;">ULTIMATE AUTO SERVICE</h1>
-                    <span style="font-size: 13px; color: #64748b;">Sistema de Gestión de Clientes, Facturas y Trabajos</span>
+                    <small style="color: #6b7280;">1246 N Pulaski Rd, Chicago, IL 60651 • (773) 537-5917</small>
                 </div>
-                <div>
-                    <button class="btn btn-warning" onclick="showScreen('notes-screen')">📌 Notas y Recordatorios</button>
-                </div>
+                <button class="btn btn-warning" onclick="showScreen('notes-screen')">Notas y Recordatorios</button>
             </div>
 
-            <!-- Banner al iniciar si hay notas -->
-            <div id="startup-notes-banner" class="startup-notes-banner" style="display: none; margin-top: 15px;"></div>
+            <div id="startup-notes-banner" class="startup-notes-banner" style="display: none;"></div>
 
             <div class="menu-grid">
                 <div class="menu-btn" onclick="showScreen('clients-screen')">
-                    📁 Clientes e Historial
-                    <div style="font-size: 12px; font-weight: normal; color: #64748b; margin-top: 4px;">Ver clientes, carros agrupados por placa y deudas.</div>
+                    Clientes e Historial
+                    <small>Ver clientes, carros por placa, meses y deudas.</small>
                 </div>
                 <div class="menu-btn" onclick="openNewInvoiceFlow('paid')">
-                    📄 Nueva Factura (Pagada)
-                    <div style="font-size: 12px; font-weight: normal; color: #64748b; margin-top: 4px;">Crear un nuevo recibo cobrado.</div>
+                    Nueva Factura (Pagada)
+                    <small>Crear factura cobrada.</small>
                 </div>
                 <div class="menu-btn" onclick="openNewInvoiceFlow('pending')">
-                    ⏳ Nueva Factura Pendiente
-                    <div style="font-size: 12px; font-weight: normal; color: #64748b; margin-top: 4px;">Registrar un trabajo por cobrar.</div>
+                    Nueva Factura Pendiente
+                    <small>Registrar trabajo pendiente por cobrar.</small>
                 </div>
                 <div class="menu-btn" onclick="startNewInspection()">
-                    🔍 Nueva Inspección
-                    <div style="font-size: 12px; font-weight: normal; color: #64748b; margin-top: 4px;">Hacer una hoja de inspección de vehículo.</div>
+                    Nueva Inspección
+                    <small>Crear inspección de vehículo.</small>
                 </div>
                 <div class="menu-btn" onclick="showScreen('monthly-summary-screen')">
-                    📅 Trabajos por Mes
-                    <div style="font-size: 12px; font-weight: normal; color: #64748b; margin-top: 4px;">Resumen general acumulado por mes y placa.</div>
+                    Trabajos por Mes
+                    <small>Resumen mensual por cliente y placa.</small>
                 </div>
                 <div class="menu-btn" onclick="showScreen('debts-screen')">
-                    ⚠️ Deudas Pendientes
-                    <div style="font-size: 12px; font-weight: normal; color: #64748b; margin-top: 4px;">Lista global de todos los clientes que deben.</div>
+                    Deudas Pendientes
+                    <small>Clientes con facturas por cobrar.</small>
                 </div>
                 <div class="menu-btn" onclick="showScreen('search-invoices-screen')">
-                    🔎 Buscar Factura / Placa
-                    <div style="font-size: 12px; font-weight: normal; color: #64748b; margin-top: 4px;">Buscador rápido por número de invoice o placa.</div>
+                    Buscar Factura / Placa
+                    <small>Buscar por número de invoice o placa.</small>
                 </div>
             </div>
 
-            <!-- Botones pequeños de utilidad y base de datos -->
-            <div style="margin-top: 30px; pt-15; border-top: 1px solid #e2e8f0; display: flex; gap: 8px; flex-wrap: wrap;">
-                <button class="btn btn-secondary" style="font-size: 11px; padding: 5px 10px;" onclick="exportBackupJSON()">📥 Respaldar Base de Datos (JSON)</button>
-                <button class="btn btn-secondary" style="font-size: 11px; padding: 5px 10px;" onclick="triggerImportBackupJSON()">📤 Importar Respaldo JSON</button>
+            <div style="margin-top: 24px; padding-top: 12px; border-top: 1px solid #e5e7eb; display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="btn btn-secondary" style="font-size: 11px; padding: 5px 10px;" onclick="exportBackupJSON()">Respaldar JSON</button>
+                <button class="btn btn-secondary" style="font-size: 11px; padding: 5px 10px;" onclick="triggerImportBackupJSON()">Importar JSON</button>
                 <input type="file" id="import-json-file" style="display: none;" accept=".json" onchange="handleImportBackupFile(event)">
-                <button class="btn btn-secondary" style="font-size: 11px; padding: 5px 10px;" onclick="migrateOldIndexedDBToSupabase()">🔄 Migrar Datos Antiguos</button>
-                <!-- BOTÓN DISCRETO / SECRETO DE AUDITORÍA Y DEUDAS PERSONALES -->
-                <button class="btn btn-secondary" style="font-size: 11px; padding: 5px 10px; background-color: #495057;" onclick="accessAuditSystem()">🛠️ Auditoría DB</button>
+                <button class="btn btn-secondary" style="font-size: 11px; padding: 5px 10px;" onclick="migrateOldIndexedDBToSupabase()">Migrar IndexedDB</button>
+                <button class="btn btn-secondary" style="font-size: 11px; padding: 5px 10px;" onclick="accessAuditSystem()">Auditoría DB</button>
             </div>
         </div>
 
-        <!-- 2. PANTALLA CLIENTES -->
+        <!-- CLIENTES -->
         <div id="clients-screen" class="screen">
-            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-top: 15px;">Directorio de Clientes</h2>
-            <div style="display: flex; gap: 10px; margin-bottom: 15px;">
-                <input type="text" id="client-search" placeholder="Buscar por nombre o teléfono..." onkeyup="searchClients()" style="flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 6px;">
+            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver</button>
+            <h2 style="margin-top: 14px;">Clientes</h2>
+            <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+                <input type="text" id="client-search" placeholder="Buscar por nombre o teléfono..." onkeyup="searchClients()" style="flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
                 <button class="btn btn-success" onclick="addNewClient()">+ Nuevo Cliente</button>
             </div>
             <div id="client-list"></div>
         </div>
 
-        <!-- 3. PANTALLA SELECCIONAR CLIENTE PARA FACTURA -->
+        <!-- SELECCIONAR CLIENTE PARA FACTURA -->
         <div id="select-client-invoice" class="screen">
             <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Cancelar</button>
-            <h2 id="select-client-title" style="margin-top: 15px;">Seleccionar Cliente para Factura</h2>
-            <input type="text" id="invoice-client-search" placeholder="Buscar cliente..." onkeyup="searchClientsForInvoice()" style="width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 6px;">
+            <h2 id="select-client-title" style="margin-top: 14px;">Seleccionar Cliente</h2>
+            <input type="text" id="invoice-client-search" placeholder="Buscar cliente..." onkeyup="searchClientsForInvoice()" style="width: 100%; padding: 8px; margin-bottom: 14px; border: 1px solid #ccc; border-radius: 4px;">
             <div id="invoice-client-list"></div>
         </div>
 
-        <!-- 4. PANTALLA HISTORIAL DEL CLIENTE (CON BOTONES POR PLACA Y PESTAÑAS) -->
+        <!-- HISTORIAL DE CLIENTE -->
         <div id="client-history-screen" class="screen">
             <button class="btn btn-secondary" onclick="showScreen('clients-screen')">← Volver a Clientes</button>
-            <h2 id="history-client-name" style="margin-top: 15px;">Registros del Cliente</h2>
+            <h2 id="history-client-name" style="margin-top: 14px;">Registros del Cliente</h2>
 
             <div class="tabs-header">
-                <button id="tab-client-vehicles" class="tab-btn active-tab" onclick="switchClientHistoryTab('vehicles')">🚗 Vehículos (Por Placa)</button>
-                <button id="tab-client-monthly" class="tab-btn" onclick="switchClientHistoryTab('monthly')">📅 Trabajos por Mes</button>
-                <button id="tab-client-debts" class="tab-btn" onclick="switchClientHistoryTab('debts')">💳 Deudas / Pendientes</button>
+                <button id="tab-client-vehicles" class="tab-btn active-tab" onclick="switchClientHistoryTab('vehicles')">Vehículos (Por Placa)</button>
+                <button id="tab-client-monthly" class="tab-btn" onclick="switchClientHistoryTab('monthly')">Trabajos por Mes</button>
+                <button id="tab-client-debts" class="tab-btn" onclick="switchClientHistoryTab('debts')">Deudas / Pendientes</button>
             </div>
 
             <div id="client-vehicles-panel">
@@ -447,45 +448,44 @@
             </div>
         </div>
 
-        <!-- 5. PANTALLA HISTORIAL DEL VEHÍCULO POR PLACA -->
+        <!-- HISTORIAL POR VEHÍCULO / PLACA -->
         <div id="vehicle-history-screen" class="screen">
             <button class="btn btn-secondary" onclick="goBackFromVehicleHistory()">← Volver</button>
-            <div style="background: #e8f4ff; border: 1px solid #b8daff; padding: 15px; border-radius: 8px; margin: 15px 0;">
-                <h3 style="margin: 0; color: #007bff;">🚗 Historial del Vehículo: <span id="vh-plate" style="color: #d9534f;"></span></h3>
-                <p style="margin: 5px 0 0 0; color: #333;"><strong>Auto:</strong> <span id="vh-car"></span> | <strong>VIN:</strong> <span id="vh-vin"></span></p>
-                <p style="margin: 3px 0 0 0; color: #555;"><strong>Cliente:</strong> <span id="vh-client"></span> | <strong>Teléfono:</strong> <span id="vh-phone"></span></p>
+            <div style="background: #f3f4f6; border: 1px solid #d1d5db; padding: 12px; border-radius: 6px; margin: 14px 0;">
+                <h3 style="margin: 0;">Placa: <span id="vh-plate" style="color: #dc3545;"></span></h3>
+                <p style="margin: 4px 0 0 0;"><strong>Vehículo:</strong> <span id="vh-car"></span> | <strong>VIN:</strong> <span id="vh-vin"></span></p>
+                <p style="margin: 2px 0 0 0;"><strong>Cliente:</strong> <span id="vh-client"></span> | <strong>Tel:</strong> <span id="vh-phone"></span></p>
             </div>
             <table id="vh-table">
                 <thead>
                     <tr>
                         <th>Fecha</th>
                         <th>Factura</th>
-                        <th>Trabajos Realizados</th>
+                        <th>Trabajos</th>
                         <th class="text-right">Monto</th>
-                        <th class="text-center">Acción</th>
+                        <th class="text-center">Ver</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
             </table>
         </div>
 
-        <!-- 6. PANTALLA FORMULARIO DE INVOICE / INSPECCIÓN -->
+        <!-- FORMULARIO FACTURA / INSPECCIÓN -->
         <div id="invoice-content" class="screen">
-            <div id="payment-status-banner" style="padding: 10px; border-radius: 6px; margin-bottom: 15px; text-align: center;"></div>
+            <div id="payment-status-banner" style="padding: 9px; border-radius: 5px; margin-bottom: 12px; text-align: center;"></div>
 
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #ccc; padding-bottom: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ccc; padding-bottom: 10px;">
                 <div>
-                    <h2>ULTIMATE AUTO HAUZ</h2>
-                    <p style="margin: 0; font-size: 12px; color: #555;">1246 N Pulaski Rd, Chicago, IL 60651 | Tel: (773) 537-5917</p>
+                    <h2 style="margin: 0;">ULTIMATE AUTO HAUZ</h2>
+                    <small>1246 N Pulaski Rd, Chicago, IL 60651 • (773) 537-5917</small>
                 </div>
                 <div style="text-align: right;">
                     <h3 id="invoiceNumberDisplay" style="margin: 0; color: #007bff;">INV-0000</h3>
-                    <p id="currentDate" style="margin: 0; font-size: 12px; color: #666;"></p>
+                    <small id="currentDate"></small>
                 </div>
             </div>
 
-            <!-- Datos del Cliente y Carro -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 15px; background: #f8fafc; padding: 15px; border-radius: 6px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; background: #f9fafb; padding: 12px; border-radius: 6px; border: 1px solid #e5e7eb;">
                 <div>
                     <label><strong>Cliente:</strong></label>
                     <input type="text" id="customer-name" style="width: 100%; padding: 6px; margin-top: 4px;">
@@ -495,10 +495,9 @@
                     <input type="text" id="customer-license" style="width: 100%; padding: 6px; margin-top: 4px;">
                 </div>
                 <div>
-                    <label><strong>Placa (Auto-completar):</strong></label>
-                    <input type="text" id="car-plate" list="plate-suggestions" style="width: 100%; padding: 6px; margin-top: 4px;" placeholder="Ingresar placa...">
+                    <label><strong>Placa:</strong></label>
+                    <input type="text" id="car-plate" list="plate-suggestions" style="width: 100%; padding: 6px; margin-top: 4px;" placeholder="Placa...">
                     <datalist id="plate-suggestions"></datalist>
-
                     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 8px;">
                         <div><label>Año:</label><input type="text" id="car-year" style="width: 100%; padding: 4px;"></div>
                         <div><label>Marca:</label><input type="text" id="car-make" style="width: 100%; padding: 4px;"></div>
@@ -511,156 +510,144 @@
                 </div>
             </div>
 
-            <!-- Contenedor Agregar Trabajos -->
-            <div id="addItemContainer" style="margin-top: 15px; background: #eef2f7; padding: 12px; border-radius: 6px;">
+            <div id="addItemContainer" style="margin-top: 14px; background: #f3f4f6; padding: 12px; border-radius: 6px;">
                 <form id="addItemForm" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;">
                     <div style="flex: 2; min-width: 200px;">
-                        <label>Trabajo / Mano de Obra:</label>
-                        <select id="descriptionSelector" style="width: 100%; padding: 8px; margin-top: 4px;"></select>
-                        <textarea id="customDescription" placeholder="Escriba detalle personalizado del trabajo..." style="display: none; width: 100%; margin-top: 6px; padding: 6px;"></textarea>
+                        <label>Trabajo / Descripción:</label>
+                        <select id="descriptionSelector" style="width: 100%; padding: 7px; margin-top: 4px;"></select>
+                        <textarea id="customDescription" placeholder="Detalle del trabajo..." style="display: none; width: 100%; margin-top: 6px; padding: 6px;"></textarea>
                     </div>
                     <div class="mode-invoice-only" style="width: 110px;">
                         <label>Costo ($):</label>
-                        <input type="number" step="0.01" id="itemTotal" placeholder="0.00" style="width: 100%; padding: 8px; margin-top: 4px;">
+                        <input type="number" step="0.01" id="itemTotal" placeholder="0.00" style="width: 100%; padding: 7px; margin-top: 4px;">
                     </div>
-                    <div class="mode-invoice-only" style="display: flex; align-items: center; gap: 5px; margin-bottom: 8px;">
+                    <div class="mode-invoice-only" style="display: flex; align-items: center; gap: 5px; margin-bottom: 6px;">
                         <input type="checkbox" id="isTaxableCheck">
-                        <label for="isTaxableCheck">Taxable</label>
+                        <label for="isTaxableCheck">Tax</label>
                     </div>
                     <button type="submit" class="btn btn-primary">+ Agregar</button>
                 </form>
             </div>
 
-            <!-- Contenedor Agregar Inspección -->
-            <div id="addInspectionContainer" class="mode-inspection-only" style="margin-top: 15px; background: #eef2f7; padding: 12px; border-radius: 6px; display: none;">
+            <div id="addInspectionContainer" class="mode-inspection-only" style="margin-top: 14px; background: #f3f4f6; padding: 12px; border-radius: 6px; display: none;">
                 <div style="display: flex; gap: 10px;">
-                    <input type="text" id="inspectionDescInput" placeholder="Detalle o punto a revisar en la inspección..." style="flex: 1; padding: 8px;">
-                    <button type="button" class="btn btn-primary" onclick="addInspectionRow()">+ Agregar Inspección</button>
+                    <input type="text" id="inspectionDescInput" placeholder="Punto de inspección..." style="flex: 1; padding: 7px;">
+                    <button type="button" class="btn btn-primary" onclick="addInspectionRow()">+ Agregar</button>
                 </div>
             </div>
 
-            <!-- Tabla de Renglones de Factura -->
             <table id="itemsTable">
                 <thead>
                     <tr>
                         <th style="width: 40px;">#</th>
-                        <th id="descHeaderCol">Descripción del Trabajo</th>
-                        <th class="mode-invoice-only" style="width: 120px;">Precio</th>
-                        <th style="width: 50px;">Acción</th>
+                        <th id="descHeaderCol">Descripción</th>
+                        <th class="mode-invoice-only" style="width: 110px;">Precio</th>
+                        <th style="width: 50px;">Quitar</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
             </table>
 
-            <!-- Totales -->
-            <div class="mode-invoice-only" style="margin-top: 15px; text-align: right; font-size: 15px;">
-                <p style="margin: 4px 0;">Subtotal: <strong id="subtotal">$0.00</strong></p>
-                <p style="margin: 4px 0;">Tax (10.25%): <strong id="tax">$0.00</strong></p>
-                <h3 style="margin: 8px 0; color: #28a745;">Total Due: <span id="total">$0.00</span></h3>
+            <div class="mode-invoice-only" style="margin-top: 14px; text-align: right;">
+                <p style="margin: 3px 0;">Subtotal: <strong id="subtotal">$0.00</strong></p>
+                <p style="margin: 3px 0;">Tax (10.25%): <strong id="tax">$0.00</strong></p>
+                <h3 style="margin: 6px 0; color: #28a745;">Total Due: <span id="total">$0.00</span></h3>
             </div>
 
-            <!-- Garantía -->
-            <div style="margin-top: 15px; border-top: 1px solid #ccc; padding-top: 10px; display: flex; gap: 20px;">
+            <div style="margin-top: 12px; border-top: 1px solid #d1d5db; padding-top: 10px; display: flex; gap: 20px;">
                 <label><input type="checkbox" name="warranty" id="warranty-warranted"> Warranted</label>
                 <label><input type="checkbox" name="warranty" id="warranty-not-warranted"> Not Warranted</label>
             </div>
 
-            <!-- Botones de Acción de Factura -->
-            <div style="margin-top: 20px; display: flex; justify-content: space-between;">
+            <div style="margin-top: 18px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
                 <button class="btn btn-danger" onclick="cancelInvoice()">Cancelar</button>
                 <div style="display: flex; gap: 10px;">
-                    <button id="save-only-invoice-btn" class="btn btn-secondary" onclick="saveInvoice(false)">💾 Guardar Sin Imprimir</button>
-                    <button id="save-invoice-btn" class="btn btn-success" onclick="saveInvoice(true)">🖨️ Guardar e Imprimir</button>
+                    <button id="save-only-invoice-btn" class="btn btn-secondary" onclick="saveInvoice(false)">Guardar</button>
+                    <button id="save-invoice-btn" class="btn btn-success" onclick="saveInvoice(true)">Guardar e Imprimir</button>
                 </div>
             </div>
         </div>
 
-        <!-- 7. PANTALLA VISUALIZADOR DE FACTURA GUARDADA -->
+        <!-- VISUALIZADOR FACTURA -->
         <div id="invoice-viewer" class="screen">
-            <button class="btn btn-secondary" onclick="goBackFromViewer()" style="margin-bottom: 15px;">← Volver al Historial</button>
-            <button class="btn btn-warning" onclick="editSavedInvoice()" style="margin-bottom: 15px; margin-left: 10px;">✏️ Editar Factura</button>
-            <button class="btn btn-primary" onclick="window.print()" style="margin-bottom: 15px; margin-left: 10px;">🖨️ Re-Imprimir</button>
+            <button class="btn btn-secondary" onclick="goBackFromViewer()" style="margin-bottom: 12px;">← Volver</button>
+            <button class="btn btn-warning" onclick="editSavedInvoice()" style="margin-bottom: 12px; margin-left: 6px;">Editar</button>
+            <button class="btn btn-primary" onclick="window.print()" style="margin-bottom: 12px; margin-left: 6px;">Imprimir</button>
             <div id="viewer-content-area"></div>
         </div>
 
-        <!-- 8. PANTALLA TRABAJOS POR MES GENERAL (POR NIVELES Y PLACAS) -->
+        <!-- TRABAJOS POR MES GENERAL -->
         <div id="monthly-summary-screen" class="screen">
-            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-top: 15px;">Resumen de Trabajos Realizados por Mes</h2>
+            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver</button>
+            <h2 style="margin-top: 14px;">Trabajos por Mes</h2>
             <div id="global-monthly-list"></div>
         </div>
 
-        <!-- 9. PANTALLA DEUDAS GLOBALES -->
+        <!-- DEUDAS GLOBALES -->
         <div id="debts-screen" class="screen">
-            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-top: 15px;">Reporte General de Clientes con Deudas</h2>
+            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver</button>
+            <h2 style="margin-top: 14px;">Deudas Pendientes</h2>
             <div id="debts-global-summary" class="debt-summary-banner"></div>
             <div id="debts-list-container"></div>
         </div>
 
-        <!-- 10. PANTALLA BUSCADOR GLOBAL -->
+        <!-- BUSCADOR -->
         <div id="search-invoices-screen" class="screen">
-            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-top: 15px;">Buscar Factura o Vehículo</h2>
-            <div style="display: flex; gap: 15px; margin-bottom: 15px;">
-                <label><input type="radio" name="searchType" value="plate" checked onclick="updateSearchUI()"> Buscar por Placa</label>
-                <label><input type="radio" name="searchType" value="invoice" onclick="updateSearchUI()"> Buscar por No. Factura</label>
+            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver</button>
+            <h2 style="margin-top: 14px;">Buscar Factura o Placa</h2>
+            <div style="display: flex; gap: 15px; margin-bottom: 12px;">
+                <label><input type="radio" name="searchType" value="plate" checked onclick="updateSearchUI()"> Por Placa</label>
+                <label><input type="radio" name="searchType" value="invoice" onclick="updateSearchUI()"> Por No. Factura</label>
             </div>
             <div style="display: flex; gap: 10px;">
-                <input type="text" id="global-invoice-search" style="flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 6px;">
+                <input type="text" id="global-invoice-search" style="flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
                 <button class="btn btn-primary" onclick="performGlobalSearch()">Buscar</button>
             </div>
-            <div id="global-search-results" style="margin-top: 20px;"></div>
+            <div id="global-search-results" style="margin-top: 16px;"></div>
         </div>
 
-        <!-- 11. PANTALLA NOTAS Y RECORDATORIOS DEL TALLER -->
+        <!-- NOTAS -->
         <div id="notes-screen" class="screen">
-            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-top: 15px;">📌 Notas y Recordatorios del Taller</h2>
-            <div style="background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #e2e8f0;">
-                <input type="text" id="note-title-input" placeholder="Título o asunto (Ej. Pedir balatas para Camry)..." style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 6px; margin-bottom: 8px;">
-                <textarea id="note-text-input" placeholder="Escribe lo que no debes olvidar..." style="width: 100%; height: 60px; padding: 8px; border: 1px solid #ccc; border-radius: 6px;"></textarea>
+            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver</button>
+            <h2 style="margin-top: 14px;">Notas y Recordatorios</h2>
+            <div style="background: #f9fafb; padding: 12px; border-radius: 6px; margin-bottom: 16px; border: 1px solid #e5e7eb;">
+                <input type="text" id="note-title-input" placeholder="Título..." style="width: 100%; padding: 7px; border: 1px solid #ccc; border-radius: 4px; margin-bottom: 8px;">
+                <textarea id="note-text-input" placeholder="Recordatorio..." style="width: 100%; height: 55px; padding: 7px; border: 1px solid #ccc; border-radius: 4px;"></textarea>
                 <button class="btn btn-success" onclick="addNoteReminder()" style="margin-top: 8px;">+ Guardar Nota</button>
             </div>
             <div id="notes-list"></div>
         </div>
 
-        <!-- 12. PANTALLA SECRETA / PRIVADA: AUDITORÍA DB Y DEUDAS PERSONALES -->
+        <!-- AUDITORÍA / DEUDAS PERSONALES -->
         <div id="personal-debts-screen" class="screen">
-            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Cerrar Auditoría</button>
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px; border-bottom: 2px solid #dc3545; padding-bottom: 10px;">
-                <h2>🛠️ Auditoría de Base de Datos y Cuentas Privadas</h2>
-                <span style="background: #dc3545; color: white; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 12px;">MODO RESTRINGIDO</span>
-            </div>
-
-            <div style="background: #f8fafc; padding: 15px; border-radius: 8px; margin: 15px 0; border: 1px solid #e2e8f0;">
-                <h4>Agregar Registro Personal / Deuda</h4>
-                <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 8px;">
-                    <input type="text" id="pdebt-title" placeholder="Concepto / Persona (Ej. Préstamo Juan)..." style="padding: 8px; border: 1px solid #ccc; border-radius: 6px;">
-                    <input type="number" step="0.01" id="pdebt-amount" placeholder="Monto ($)..." style="padding: 8px; border: 1px solid #ccc; border-radius: 6px;">
+            <button class="btn btn-secondary" onclick="showScreen('main-menu')">← Volver</button>
+            <h2 style="margin-top: 14px;">Auditoría de Base de Datos / Cuentas Privadas</h2>
+            <div style="background: #f9fafb; padding: 12px; border-radius: 6px; margin-bottom: 14px; border: 1px solid #e5e7eb;">
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                    <input type="text" id="pdebt-title" placeholder="Concepto o persona..." style="flex: 2; min-width: 180px; padding: 7px; border: 1px solid #ccc; border-radius: 4px;">
+                    <input type="number" step="0.01" id="pdebt-amount" placeholder="Monto ($)" style="width: 120px; padding: 7px; border: 1px solid #ccc; border-radius: 4px;">
                 </div>
-                <textarea id="pdebt-text" placeholder="Notas adicionales o detalles..." style="width: 100%; height: 50px; padding: 8px; border: 1px solid #ccc; border-radius: 6px;"></textarea>
-                <button class="btn btn-danger" onclick="addPersonalDebt()" style="margin-top: 8px;">+ Guardar Registro Privado</button>
+                <input type="text" id="pdebt-text" placeholder="Nota..." style="width: 100%; padding: 7px; border: 1px solid #ccc; border-radius: 4px;">
+                <button class="btn btn-primary" onclick="addPersonalDebt()" style="margin-top: 8px;">+ Agregar</button>
             </div>
-
-            <div id="personal-debts-total" class="debt-summary-banner" style="background: #fff3cd; color: #856404; border-color: #ffeeba;"></div>
+            <div id="personal-debts-total" class="debt-summary-banner"></div>
             <div id="personal-debts-list"></div>
         </div>
 
     </div>
 
-    <!-- PLANTILLA OCULTA DE FACTURA PARA IMPRESIÓN / VISUALIZACIÓN -->
+    <!-- PLANTILLA OCULTA -->
     <div style="display: none;">
         <div id="invoice-template">
             <div id="payment-status-banner" style="display:none; padding: 8px; text-align: center; font-weight: bold; margin-bottom: 10px; border-radius: 4px;"></div>
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 10px;">
                 <div>
-                    <h2 style="margin:0; font-size: 22px;">ULTIMATE AUTO HAUZ</h2>
-                    <p style="margin: 2px 0 0 0; font-size: 11px;">1246 N Pulaski Rd, Chicago, IL 60651 | Tel: (773) 537-5917</p>
+                    <h2 style="margin:0;">ULTIMATE AUTO HAUZ</h2>
+                    <small>1246 N Pulaski Rd, Chicago, IL 60651 • (773) 537-5917</small>
                 </div>
                 <div style="text-align: right;">
-                    <h3 id="invoiceNumberDisplay" style="margin:0; font-size: 18px;"></h3>
-                    <p id="currentDate" style="margin:2px 0 0 0; font-size: 11px;"></p>
+                    <h3 id="invoiceNumberDisplay" style="margin:0;"></h3>
+                    <small id="currentDate"></small>
                 </div>
             </div>
 
@@ -671,10 +658,10 @@
                     <p style="margin: 2px 0;"><strong>License:</strong> <input id="customer-license" type="text" style="border:none; border-bottom:1px solid #999; width: 70%;" readonly></p>
                 </div>
                 <div style="border: 1px solid #ccc; padding: 8px; border-radius: 4px;">
-                    <p style="margin: 2px 0;"><strong>Vehicle:</strong> 
-                        <input id="car-year" type="text" style="width: 40px; border:none; border-bottom:1px solid #999;" readonly> 
-                        <input id="car-make" type="text" style="width: 70px; border:none; border-bottom:1px solid #999;" readonly> 
-                        <input id="car-model" type="text" style="width: 70px; border:none; border-bottom:1px solid #999;" readonly>
+                    <p style="margin: 2px 0;"><strong>Vehicle:</strong>
+                        <input id="car-year" type="text" style="width: 42px; border:none; border-bottom:1px solid #999;" readonly>
+                        <input id="car-make" type="text" style="width: 72px; border:none; border-bottom:1px solid #999;" readonly>
+                        <input id="car-model" type="text" style="width: 72px; border:none; border-bottom:1px solid #999;" readonly>
                     </p>
                     <p style="margin: 2px 0;"><strong>Plate:</strong> <input id="car-plate" type="text" style="width: 80px; border:none; border-bottom:1px solid #999;" readonly> | <strong>Miles:</strong> <input id="car-mileage" type="text" style="width: 70px; border:none; border-bottom:1px solid #999;" readonly></p>
                     <p style="margin: 2px 0;"><strong>VIN:</strong> <input id="car-vin" type="text" style="width: 150px; border:none; border-bottom:1px solid #999;" readonly></p>
@@ -699,14 +686,13 @@
                 <p style="margin: 4px 0; font-size: 14px;"><strong>Total Due: <span id="total">$0.00</span></strong></p>
             </div>
 
-            <div style="margin-top: 15px; border-top: 1px solid #999; padding-top: 6px; font-size: 11px; display: flex; gap: 15px;">
+            <div style="margin-top: 14px; border-top: 1px solid #999; padding-top: 6px; font-size: 11px; display: flex; gap: 15px;">
                 <label><input type="checkbox" id="warranty-warranted" disabled> Warranted</label>
                 <label><input type="checkbox" id="warranty-not-warranted" disabled> Not Warranted</label>
             </div>
         </div>
     </div>
 
-    <!-- CARGA DE APP.JS -->
     <script src="app.js"></script>
 </body>
 </html>
