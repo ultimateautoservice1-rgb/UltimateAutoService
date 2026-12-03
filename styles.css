@@ -181,6 +181,125 @@ button {
     background-color: #0056b3;
 }
 
+/* --- SUBTABS, MONTHLY, DEBTS & NOTES --- */
+.client-subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 16px 0;
+}
+
+.subtab-btn {
+    padding: 8px 14px;
+    border: 1px solid #007bff;
+    background: #fff;
+    color: #007bff;
+    border-radius: 6px;
+    font-weight: bold;
+    font-size: 12px;
+}
+
+.subtab-btn.active-tab {
+    background: #007bff;
+    color: #fff;
+}
+
+.month-group-card {
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    margin-bottom: 14px;
+    overflow: hidden;
+    background: #fff;
+}
+
+.month-group-header {
+    background: #f1f5f9;
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #dee2e6;
+}
+
+.month-badge {
+    background: #e2e8f0;
+    color: #334155;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: bold;
+    margin-left: 8px;
+}
+
+.month-work-row {
+    padding: 10px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+}
+
+.month-work-row:last-child {
+    border-bottom: none;
+}
+
+.month-work-row:hover {
+    background: #f8fafc;
+}
+
+.debt-summary-banner {
+    background: #fff5f5;
+    border: 1px solid #f5c2c7;
+    border-radius: 8px;
+    padding: 12px 15px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.debtor-card, .debt-invoice-card {
+    border: 1px solid #f5c2c7;
+    background: #fffafa;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+}
+
+.debt-count-pill {
+    background: #dc3545;
+    color: #fff;
+    padding: 2px 9px;
+    border-radius: 12px;
+    font-size: 11px;
+    margin-left: 8px;
+}
+
+.note-form-box {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    padding: 14px;
+    margin-bottom: 16px;
+}
+
+.note-card {
+    border: 1px solid #ffe69c;
+    background: #fffdf5;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+}
+
+.note-card.note-done {
+    background: #f8f9fa;
+    border-color: #dee2e6;
+    opacity: 0.8;
+}
+
 /* --- CLIENT MANAGEMENT & SEARCH --- */
 #client-controls, #select-client-controls, #search-controls {
     display: flex;
