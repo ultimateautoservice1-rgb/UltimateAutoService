@@ -3,6 +3,7 @@ const CORRECT_USER = 'Olmanguerra0628';
 const CORRECT_PASS = 'Olman132';
 const INVOICE_COUNTER_KEY = 'lastInvoiceNumber';
 const NOTES_STORAGE_KEY = 'ultimateAutoHauzNotes';
+const NOTES_TABLE = 'Recordatorio';
 const INITIAL_INVOICE_NUMBER = 1;
 const TAX_RATE = 0.1025; // 10.25%
 
@@ -75,6 +76,7 @@ const viewerContentArea = document.getElementById('viewer-content-area');
 
 // --- 3. SUPABASE CLIENT & DATA OPERATIONS ---
 let cachedClients = [];
+let cachedNotes = [];
 
 async function refreshClientsCache() {
     if (!supabaseClient) {
@@ -102,9 +104,78 @@ function loadClients() {
     return cachedClients;
 }
 
+async function refreshNotesCache() {
+    let localNotes = [];
+    try {
+        const raw = localStorage.getItem(NOTES_STORAGE_KEY);
+        localNotes = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(localNotes)) localNotes = [];
+    } catch (e) {
+        localNotes = [];
+    }
+
+    if (!supabaseClient) {
+        cachedNotes = localNotes;
+        return cachedNotes;
+    }
+
+    const { data, error } = await supabaseClient
+        .from(NOTES_TABLE)
+        .select('*')
+        .order('id', { ascending: false });
+
+    if (error) {
+        console.warn('No se pudo leer notas desde Supabase (usando caché local):', error.message);
+        cachedNotes = localNotes;
+        return cachedNotes;
+    }
+
+    const dbNotes = (data || []).map(row => ({
+        id: Number(row.id),
+        title: row.title || 'Recordatorio',
+        text: row.text || '',
+        createdAt: row.created_at || '',
+        done: Boolean(row.done)
+    }));
+
+    // Subir a Recordatorio cualquier nota que estuviera solo en localStorage
+    const dbIds = new Set(dbNotes.map(n => String(n.id)));
+    const unsyncedLocal = localNotes.filter(n => !dbIds.has(String(n.id)));
+    if (unsyncedLocal.length > 0) {
+        for (const n of unsyncedLocal) {
+            await supabaseClient.from(NOTES_TABLE).upsert([{
+                id: Number(n.id),
+                title: n.title || 'Recordatorio',
+                text: n.text || '',
+                done: Boolean(n.done)
+            }]);
+        }
+        const { data: refreshed } = await supabaseClient
+            .from(NOTES_TABLE)
+            .select('*')
+            .order('id', { ascending: false });
+        if (refreshed) {
+            cachedNotes = refreshed.map(row => ({
+                id: Number(row.id),
+                title: row.title || 'Recordatorio',
+                text: row.text || '',
+                createdAt: row.created_at || '',
+                done: Boolean(row.done)
+            }));
+            localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(cachedNotes));
+            return cachedNotes;
+        }
+    }
+
+    cachedNotes = dbNotes;
+    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(cachedNotes));
+    return cachedNotes;
+}
+
 // Descargar respaldo JSON de la base de datos actual desde Supabase
 window.exportBackupJSON = async function () {
     await refreshClientsCache();
+    await refreshNotesCache();
     const backupObj = {
         exportedAt: new Date().toISOString(),
         lastInvoiceNumber: getInvoiceNumber(),
@@ -217,8 +288,16 @@ window.handleImportBackupFile = async function (event) {
             ? parsed
             : (Array.isArray(parsed.clientsData) ? parsed.clientsData : []);
 
-        if (Array.isArray(parsed.notesData)) {
-            saveNotesArray(parsed.notesData);
+        if (Array.isArray(parsed.notesData) && supabaseClient) {
+            for (const n of parsed.notesData) {
+                await supabaseClient.from(NOTES_TABLE).upsert([{
+                    id: Number(n.id || Date.now()),
+                    title: n.title || 'Recordatorio',
+                    text: n.text || '',
+                    done: Boolean(n.done)
+                }]);
+            }
+            await refreshNotesCache();
         }
 
         if (clientsArr.length === 0) {
@@ -279,6 +358,10 @@ window.migrateOldIndexedDBToSupabase = async function () {
 // --- 4. SCREEN NAVIGATION ---
 async function showScreen(screenId) {
     await refreshClientsCache();
+    if (screenId === 'main-menu' || screenId === 'notes-screen') {
+        await refreshNotesCache();
+    }
+
     screens.forEach(screen => {
         screen.classList.remove('active');
     });
@@ -1004,7 +1087,7 @@ window.switchClientHistoryTab = function (tabName) {
     }
 };
 
-// --- NAVEGACIÓN DE NIVELES: MES -> CLIENTE -> TRABAJOS ---
+// --- NAVEGACIÓN DE NIVELES: MES -> CLIENTE -> TRABAJOS (1 TRABAJO POR INVOICE) ---
 function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null) {
     const groups = {};
 
@@ -1024,9 +1107,8 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null) {
             };
         }
 
-        const items = inv.items || [];
         const invMoney = parseMoneyNumber(inv.totalDue);
-        const invWorksCount = items.length > 0 ? items.length : 1;
+        const invWorksCount = 1; // Siempre 1 trabajo por invoice
 
         groups[info.key].totalMoney += invMoney;
         groups[info.key].totalWorks += invWorksCount;
@@ -1150,7 +1232,7 @@ window.renderGlobalMonthlySummary = function () {
             card.innerHTML = `
                 <div>
                     <div style="font-size:15px; font-weight:bold; color:#222;">👤 ${escapeHtml(cGroup.clientName)}</div>
-                    <div style="font-size:12px; color:#666; margin-top:2px;">${cGroup.totalWorks} trabajo(s) en ${cGroup.invoices.length} registro(s)</div>
+                    <div style="font-size:12px; color:#666; margin-top:2px;">${cGroup.totalWorks} trabajo(s)</div>
                 </div>
                 <div style="font-weight:bold; color:#28a745; font-size:14px;">${formatPrice(cGroup.totalMoney)} →</div>
             `;
@@ -1246,7 +1328,7 @@ function renderClientMonthlyBreakdown(client, invoices) {
 
         sortedMonths.forEach(m => {
             const btn = document.createElement('button');
-            btn.type = 'button';
+            btn.type="button";
             btn.className = 'month-select-btn';
             btn.onclick = () => selectClientMonth(m.key);
             btn.innerHTML = `
@@ -1337,14 +1419,14 @@ function renderClientDebtsSection(client, invoices) {
     let totalMoneyOwed = 0;
 
     pendingInvoices.forEach(inv => {
-        totalJobsOwed += (inv.items && inv.items.length) ? inv.items.length : 1;
+        totalJobsOwed += 1;
         totalMoneyOwed += parseMoneyNumber(inv.totalDue);
     });
 
     const summaryBox = document.createElement('div');
     summaryBox.className = 'debt-summary-banner';
     summaryBox.innerHTML = `
-        <div><strong>Trabajos pendientes que debe:</strong> ${totalJobsOwed} trabajo(s) (${pendingInvoices.length} factura(s))</div>
+        <div><strong>Trabajos pendientes que debe:</strong> ${totalJobsOwed} trabajo(s)</div>
         <div><strong>Monto total pendiente:</strong> <span style="color:#dc3545; font-size:15px;">${formatPrice(totalMoneyOwed)}</span></div>
     `;
     container.appendChild(summaryBox);
@@ -1433,7 +1515,7 @@ window.renderDebtsScreen = function () {
 
             pendingInvs.forEach(inv => {
                 const items = inv.items || [];
-                jobsOwed += items.length > 0 ? items.length : 1;
+                jobsOwed += 1;
                 moneyOwed += parseMoneyNumber(inv.totalDue);
                 items.forEach(it => {
                     workDescriptions.push(`${formatInvoiceNumber(inv.id)}: ${it.description} (${it.cost || ''})`);
@@ -1498,22 +1580,12 @@ window.renderDebtsScreen = function () {
     });
 };
 
-// --- 8B. NOTES / REMINDERS LOGIC ---
+// --- 8B. NOTES / REMINDERS LOGIC (SINCRONIZADA CON SUPABASE TABLA "Recordatorio") ---
 function loadNotes() {
-    try {
-        const raw = localStorage.getItem(NOTES_STORAGE_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-        return [];
-    }
+    return cachedNotes;
 }
 
-function saveNotesArray(notesArr) {
-    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notesArr));
-}
-
-window.addNoteReminder = function () {
+window.addNoteReminder = async function () {
     const titleInput = document.getElementById('note-title-input');
     const textInput = document.getElementById('note-text-input');
     const title = titleInput ? titleInput.value.trim() : '';
@@ -1524,15 +1596,32 @@ window.addNoteReminder = function () {
         return;
     }
 
-    const notes = loadNotes();
-    notes.unshift({
+    const newNote = {
         id: Date.now(),
         title: title || 'Recordatorio',
         text: text,
         createdAt: new Date().toLocaleString('en-US'),
         done: false
-    });
-    saveNotesArray(notes);
+    };
+
+    if (supabaseClient) {
+        const { error } = await supabaseClient
+            .from(NOTES_TABLE)
+            .insert([{
+                id: newNote.id,
+                title: newNote.title,
+                text: newNote.text,
+                done: newNote.done
+            }]);
+
+        if (error) {
+            console.error('Error guardando nota en Recordatorio:', error);
+            alert('No se pudo guardar la nota en Supabase: ' + error.message);
+            return;
+        }
+    }
+
+    await refreshNotesCache();
 
     if (titleInput) titleInput.value = '';
     if (textInput) textInput.value = '';
@@ -1540,17 +1629,47 @@ window.addNoteReminder = function () {
     renderStartupNotesBanner();
 };
 
-window.toggleNoteDone = function (noteId) {
-    const notes = loadNotes().map(n => n.id === noteId ? { ...n, done: !n.done } : n);
-    saveNotesArray(notes);
+window.toggleNoteDone = async function (noteId) {
+    const targetNote = loadNotes().find(n => Number(n.id) === Number(noteId));
+    if (!targetNote) return;
+
+    const nextDone = !targetNote.done;
+
+    if (supabaseClient) {
+        const { error } = await supabaseClient
+            .from(NOTES_TABLE)
+            .update({ done: nextDone })
+            .eq('id', Number(noteId));
+
+        if (error) {
+            console.error('Error actualizando nota en Recordatorio:', error);
+            alert('No se pudo actualizar la nota en Supabase: ' + error.message);
+            return;
+        }
+    }
+
+    await refreshNotesCache();
     renderNotesList();
     renderStartupNotesBanner();
 };
 
-window.deleteNoteReminder = function (noteId) {
+window.deleteNoteReminder = async function (noteId) {
     if (!confirm('¿Borrar esta nota?')) return;
-    const notes = loadNotes().filter(n => n.id !== noteId);
-    saveNotesArray(notes);
+
+    if (supabaseClient) {
+        const { error } = await supabaseClient
+            .from(NOTES_TABLE)
+            .delete()
+            .eq('id', Number(noteId));
+
+        if (error) {
+            console.error('Error borrando nota en Recordatorio:', error);
+            alert('No se pudo borrar la nota en Supabase: ' + error.message);
+            return;
+        }
+    }
+
+    await refreshNotesCache();
     renderNotesList();
     renderStartupNotesBanner();
 };
@@ -1575,7 +1694,7 @@ function renderNotesList() {
                 <div>
                     <div style="font-weight:bold; font-size:14px; ${note.done ? 'text-decoration:line-through; color:#777;' : 'color:#222;'}">${escapeHtml(note.title)}</div>
                     <div style="font-size:13px; margin-top:4px; ${note.done ? 'text-decoration:line-through; color:#888;' : 'color:#333;'}">${escapeHtml(note.text).replace(/\n/g, '<br>')}</div>
-                    <div style="font-size:11px; color:#888; margin-top:6px;">🕒 ${escapeHtml(note.createdAt)}</div>
+                    ${note.createdAt ? `<div style="font-size:11px; color:#888; margin-top:6px;">🕒 ${escapeHtml(note.createdAt)}</div>` : ''}
                 </div>
                 <div style="display:flex; gap:6px; flex-shrink:0;">
                     <button type="button" onclick="toggleNoteDone(${note.id})" style="background:${note.done ? '#6c757d' : '#28a745'}; color:#fff; border:none; padding:5px 9px; border-radius:4px; font-size:11px; font-weight:bold;">
@@ -2037,6 +2156,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
     if (user === CORRECT_USER && pass === CORRECT_PASS) {
         try {
             await refreshClientsCache();
+            await refreshNotesCache();
         } catch (e) {
             console.error("Supabase Init failed", e);
         }
