@@ -416,7 +416,6 @@ button {
     width: 40%;
 }
 
-/* Líneas de llenado solo cuando está vacío; sin línea ni ícono al escribir */
 .header-right .field-row input {
     width: 58%;
     border: none;
@@ -635,6 +634,126 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     font-size: 8px;
     margin-top: 5px;
     color: #555;
+}
+
+/* --- BOTONES Y LISTA DE MESES/CLIENTES --- */
+.month-buttons-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.month-select-btn {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-left: 5px solid #007bff;
+    border-radius: 8px;
+    padding: 14px;
+    text-align: left;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.month-select-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    border-color: #007bff;
+}
+
+.month-btn-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: #0f172a;
+}
+
+.month-btn-meta {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 4px;
+}
+
+.month-btn-total {
+    font-size: 15px;
+    font-weight: bold;
+    color: #007bff;
+    margin-top: 8px;
+}
+
+.drilldown-header {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.drill-back-btn {
+    background: #475569;
+    color: #fff;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.drill-back-btn:hover {
+    background: #334155;
+}
+
+.drill-client-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 13px 16px;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.drill-client-card:hover {
+    background: #f8fafc;
+    border-color: #007bff;
+}
+
+/* --- BANNER DE NOTAS AL ENTRAR --- */
+.startup-notes-banner {
+    background: #fff8e1;
+    border: 1px solid #ffca28;
+    border-left: 5px solid #f59e0b;
+    border-radius: 8px;
+    padding: 12px 15px;
+    margin-bottom: 18px;
+}
+
+.startup-notes-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+}
+
+.startup-notes-item {
+    background: #ffffff;
+    border: 1px solid #fde68a;
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin-top: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
 }
 
 /* --- ADAPTACIÓN RESPONSIVA PARA TELÉFONOS (MOBILE) --- */
