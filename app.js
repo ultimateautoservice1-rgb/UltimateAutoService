@@ -18,10 +18,12 @@ let currentPaymentStatus = 'paid'; // 'paid' o 'pending'
 let currentClientVehiclesMap = {};
 let vehicleHistorySourceScreen = 'main-menu';
 
-// Variables de estado para navegación mensual por niveles
+// Variables de estado para navegación por niveles
 let activeGlobalMonthKey = null;
 let activeGlobalMonthClientName = null;
+let activeGlobalPlate = null;
 let activeClientMonthKey = null;
+let activeClientPlate = null;
 
 const defaultDescriptions = [
     "Select Labor Work Done...",
@@ -384,6 +386,7 @@ async function showScreen(screenId) {
     } else if (screenId === 'monthly-summary-screen') {
         activeGlobalMonthKey = null;
         activeGlobalMonthClientName = null;
+        activeGlobalPlate = null;
         renderGlobalMonthlySummary();
     }
 }
@@ -1089,6 +1092,7 @@ window.switchClientHistoryTab = function (tabName) {
     }
 };
 
+// --- NAVEGACIÓN Y ESTRUCTURA ORGANIZADA POR MES -> CLIENTE -> PLACAS ---
 function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null) {
     const groups = {};
 
@@ -1109,47 +1113,74 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null) {
         }
 
         const invMoney = parseMoneyNumber(inv.totalDue);
-        const invWorksCount = 1;
-
         groups[info.key].totalMoney += invMoney;
-        groups[info.key].totalWorks += invWorksCount;
+        groups[info.key].totalWorks += 1;
 
         if (!groups[info.key].clientsMap[clientName]) {
             groups[info.key].clientsMap[clientName] = {
                 clientName,
                 totalMoney: 0,
                 totalWorks: 0,
-                invoices: []
+                platesMap: {}
             };
         }
 
         groups[info.key].clientsMap[clientName].totalMoney += invMoney;
-        groups[info.key].clientsMap[clientName].totalWorks += invWorksCount;
-        groups[info.key].clientsMap[clientName].invoices.push(inv);
+        groups[info.key].clientsMap[clientName].totalWorks += 1;
+
+        const plate = (inv.carDetails && inv.carDetails.plate) ? inv.carDetails.plate.trim().toUpperCase() : 'SIN PLACA';
+        const carName = inv.carDetails ? `${inv.carDetails.year || ''} ${inv.carDetails.make || ''} ${inv.carDetails.model || ''}`.trim() : '';
+
+        if (!groups[info.key].clientsMap[clientName].platesMap[plate]) {
+            groups[info.key].clientsMap[clientName].platesMap[plate] = {
+                plate,
+                carName,
+                totalMoney: 0,
+                invoices: []
+            };
+        }
+
+        groups[info.key].clientsMap[clientName].platesMap[plate].totalMoney += invMoney;
+        groups[info.key].clientsMap[clientName].platesMap[plate].invoices.push(inv);
     });
 
     return Object.values(groups).sort((a, b) => b.sortVal - a.sortVal);
 }
 
+// FUNCIONES NAVEGACIÓN MENÚ GENERAL (TRABAJOS POR MES)
 window.selectGlobalMonth = function (monthKey) {
     activeGlobalMonthKey = monthKey;
     activeGlobalMonthClientName = null;
+    activeGlobalPlate = null;
     renderGlobalMonthlySummary();
 };
 
 window.backToGlobalMonths = function () {
     activeGlobalMonthKey = null;
     activeGlobalMonthClientName = null;
+    activeGlobalPlate = null;
     renderGlobalMonthlySummary();
 };
 
 window.selectGlobalMonthClient = function (clientName) {
     activeGlobalMonthClientName = clientName;
+    activeGlobalPlate = null;
     renderGlobalMonthlySummary();
 };
 
 window.backToGlobalMonthClients = function () {
     activeGlobalMonthClientName = null;
+    activeGlobalPlate = null;
+    renderGlobalMonthlySummary();
+};
+
+window.selectGlobalPlate = function (plate) {
+    activeGlobalPlate = plate;
+    renderGlobalMonthlySummary();
+};
+
+window.backToGlobalPlates = function () {
+    activeGlobalPlate = null;
     renderGlobalMonthlySummary();
 };
 
@@ -1182,6 +1213,7 @@ window.renderGlobalMonthlySummary = function () {
         return;
     }
 
+    // NIVEL 1: MESES
     if (!activeGlobalMonthKey) {
         const grid = document.createElement('div');
         grid.className = 'month-buttons-grid';
@@ -1209,6 +1241,7 @@ window.renderGlobalMonthlySummary = function () {
         a.clientName.localeCompare(b.clientName, 'es', { sensitivity: 'base' })
     );
 
+    // NIVEL 2: CLIENTES DEL MES
     if (!activeGlobalMonthClientName) {
         const topBar = document.createElement('div');
         topBar.className = 'drilldown-header';
@@ -1241,16 +1274,54 @@ window.renderGlobalMonthlySummary = function () {
     }
 
     const selectedClientGroup = monthClients.find(c => c.clientName === activeGlobalMonthClientName) || monthClients[0];
+    const platesList = Object.values(selectedClientGroup.platesMap);
+
+    // NIVEL 3: PLACAS DEL CLIENTE EN ESE MES
+    if (!activeGlobalPlate) {
+        const topBar = document.createElement('div');
+        topBar.className = 'drilldown-header';
+        topBar.innerHTML = `
+            <button type="button" class="drill-back-btn" onclick="backToGlobalMonthClients()">← Clientes de ${escapeHtml(selectedMonth.label)}</button>
+            <div>
+                <strong>👤 ${escapeHtml(selectedClientGroup.clientName)}</strong>
+                <span class="month-badge">${escapeHtml(selectedMonth.label)} • ${selectedClientGroup.totalWorks} trabajo(s)</span>
+            </div>
+            <div style="font-weight:bold; color:#28a745;">${formatPrice(selectedClientGroup.totalMoney)}</div>
+        `;
+        container.appendChild(topBar);
+
+        const platesWrap = document.createElement('div');
+        platesWrap.className = 'month-buttons-grid';
+
+        platesList.forEach(pGroup => {
+            const card = document.createElement('div');
+            card.className = 'month-select-btn';
+            card.style.cursor = 'pointer';
+            card.onclick = () => selectGlobalPlate(pGroup.plate);
+            card.innerHTML = `
+                <div class="month-btn-title" style="color:#d9534f;">🚗 Placa: ${escapeHtml(pGroup.plate)}</div>
+                <div style="font-size:12px; color:#444; margin-top:3px;">${escapeHtml(pGroup.carName || 'Vehículo')}</div>
+                <div class="month-btn-meta">${pGroup.invoices.length} trabajo(s)</div>
+                <div class="month-btn-total">${formatPrice(pGroup.totalMoney)}</div>
+            `;
+            platesWrap.appendChild(card);
+        });
+        container.appendChild(platesWrap);
+        return;
+    }
+
+    // NIVEL 4: TRABAJOS DE ESA PLACA
+    const selectedPlateGroup = platesList.find(p => p.plate === activeGlobalPlate) || platesList[0];
 
     const topBar = document.createElement('div');
     topBar.className = 'drilldown-header';
     topBar.innerHTML = `
-        <button type="button" class="drill-back-btn" onclick="backToGlobalMonthClients()">← Clientes de ${escapeHtml(selectedMonth.label)}</button>
+        <button type="button" class="drill-back-btn" onclick="backToGlobalPlates()">← Placas de ${escapeHtml(selectedClientGroup.clientName)}</button>
         <div>
-            <strong>👤 ${escapeHtml(selectedClientGroup.clientName)}</strong>
-            <span class="month-badge">${escapeHtml(selectedMonth.label)} • ${selectedClientGroup.totalWorks} trabajo(s)</span>
+            <strong>🚗 Placa: ${escapeHtml(selectedPlateGroup.plate)}</strong>
+            <span class="month-badge">${selectedPlateGroup.invoices.length} trabajo(s)</span>
         </div>
-        <div style="font-weight:bold; color:#28a745;">${formatPrice(selectedClientGroup.totalMoney)}</div>
+        <div style="font-weight:bold; color:#28a745;">${formatPrice(selectedPlateGroup.totalMoney)}</div>
     `;
     container.appendChild(topBar);
 
@@ -1259,13 +1330,10 @@ window.renderGlobalMonthlySummary = function () {
     const worksBody = document.createElement('div');
     worksBody.className = 'month-group-body';
 
-    selectedClientGroup.invoices.forEach(inv => {
+    selectedPlateGroup.invoices.forEach(inv => {
         const items = inv.items || [];
         const worksText = items.map(it => `• ${escapeHtml(it.description).replace(/\n/g, '<br>')} — <strong>${escapeHtml(it.cost || '')}</strong>`).join('<br>') || 'Sin detalle';
         const pending = isInvoicePending(inv);
-        const carLabel = inv.carDetails
-            ? `${inv.carDetails.year || ''} ${inv.carDetails.make || ''} ${inv.carDetails.model || ''} ${inv.carDetails.plate ? '(' + inv.carDetails.plate + ')' : ''}`.trim()
-            : '';
 
         const row = document.createElement('div');
         row.className = 'month-work-row';
@@ -1274,9 +1342,8 @@ window.renderGlobalMonthlySummary = function () {
             <div style="flex:1;">
                 <div style="font-weight:bold; color:#222;">
                     ${formatInvoiceNumber(inv.id)} — ${escapeHtml(inv.date)}
-                    ${pending ? '<span style="color:#dc3545; font-weight:bold; font-size:11px;">[PENDIENTE]</span>' : ''}
+                    ${pending ? '<span style="color:#dc3545; font-weight:bold; font-size:11px;">[PENDIENTE]</span>' : '<span style="color:#28a745; font-weight:bold; font-size:11px;">[PAGADA]</span>'}
                 </div>
-                ${carLabel ? `<div style="font-size:11px; color:#555; margin-top:2px;">🚗 ${escapeHtml(carLabel)}</div>` : ''}
                 <div style="font-size:12px; color:#333; margin-top:5px;">${worksText}</div>
             </div>
             <div style="text-align:right; font-weight:bold; color:${pending ? '#dc3545' : '#28a745'}; min-width:85px;">
@@ -1290,8 +1357,10 @@ window.renderGlobalMonthlySummary = function () {
     container.appendChild(worksCard);
 };
 
+// FUNCIONES NAVEGACIÓN EN LA PESTAÑA DEL CLIENTE ESPECÍFICO
 window.selectClientMonth = function (monthKey) {
     activeClientMonthKey = monthKey;
+    activeClientPlate = null;
     if (currentClient && currentClient.id) {
         const freshClient = loadClients().find(c => c.id === currentClient.id) || currentClient;
         renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
@@ -1300,6 +1369,23 @@ window.selectClientMonth = function (monthKey) {
 
 window.backToClientMonths = function () {
     activeClientMonthKey = null;
+    activeClientPlate = null;
+    if (currentClient && currentClient.id) {
+        const freshClient = loadClients().find(c => c.id === currentClient.id) || currentClient;
+        renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
+    }
+};
+
+window.selectClientPlate = function (plate) {
+    activeClientPlate = plate;
+    if (currentClient && currentClient.id) {
+        const freshClient = loadClients().find(c => c.id === currentClient.id) || currentClient;
+        renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
+    }
+};
+
+window.backToClientPlates = function () {
+    activeClientPlate = null;
     if (currentClient && currentClient.id) {
         const freshClient = loadClients().find(c => c.id === currentClient.id) || currentClient;
         renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
@@ -1318,13 +1404,14 @@ function renderClientMonthlyBreakdown(client, invoices) {
 
     const sortedMonths = buildMonthGroupsFromInvoices(invoices, client.name);
 
+    // NIVEL 1: MESES DEL CLIENTE
     if (!activeClientMonthKey) {
         const grid = document.createElement('div');
         grid.className = 'month-buttons-grid';
 
         sortedMonths.forEach(m => {
             const btn = document.createElement('button');
-            btn.type="button";
+            btn.type = "button";
             btn.className = 'month-select-btn';
             btn.onclick = () => selectClientMonth(m.key);
             btn.innerHTML = `
@@ -1340,16 +1427,56 @@ function renderClientMonthlyBreakdown(client, invoices) {
     }
 
     const selectedMonth = sortedMonths.find(m => m.key === activeClientMonthKey) || sortedMonths[0];
+    const clientGroup = Object.values(selectedMonth.clientsMap)[0];
+    const platesList = Object.values(clientGroup.platesMap);
+
+    // NIVEL 2: PLACAS DEL CLIENTE EN ESE MES
+    if (!activeClientPlate) {
+        const topBar = document.createElement('div');
+        topBar.className = 'drilldown-header';
+        topBar.innerHTML = `
+            <button type="button" class="drill-back-btn" onclick="backToClientMonths()">← Todos los Meses</button>
+            <div>
+                <strong>📅 ${escapeHtml(selectedMonth.label)}</strong>
+                <span class="month-badge">${selectedMonth.totalWorks} trabajo(s)</span>
+            </div>
+            <div style="font-weight:bold; color:#007bff;">${formatPrice(selectedMonth.totalMoney)}</div>
+        `;
+        container.appendChild(topBar);
+
+        const platesGrid = document.createElement('div');
+        platesGrid.className = 'month-buttons-grid';
+
+        platesList.forEach(pGroup => {
+            const card = document.createElement('div');
+            card.className = 'month-select-btn';
+            card.style.cursor = 'pointer';
+            card.onclick = () => selectClientPlate(pGroup.plate);
+            card.innerHTML = `
+                <div class="month-btn-title" style="color:#d9534f;">🚗 Placa: ${escapeHtml(pGroup.plate)}</div>
+                <div style="font-size:12px; color:#444; margin-top:3px;">${escapeHtml(pGroup.carName || 'Vehículo')}</div>
+                <div class="month-btn-meta">${pGroup.invoices.length} trabajo(s)</div>
+                <div class="month-btn-total">${formatPrice(pGroup.totalMoney)}</div>
+            `;
+            platesGrid.appendChild(card);
+        });
+
+        container.appendChild(platesGrid);
+        return;
+    }
+
+    // NIVEL 3: TRABAJOS DE ESA PLACA EN ESE MES
+    const selectedPlateGroup = platesList.find(p => p.plate === activeClientPlate) || platesList[0];
 
     const topBar = document.createElement('div');
     topBar.className = 'drilldown-header';
     topBar.innerHTML = `
-        <button type="button" class="drill-back-btn" onclick="backToClientMonths()">← Todos los Meses</button>
+        <button type="button" class="drill-back-btn" onclick="backToClientPlates()">← Placas de ${escapeHtml(selectedMonth.label)}</button>
         <div>
-            <strong>📅 ${escapeHtml(selectedMonth.label)}</strong>
-            <span class="month-badge">${selectedMonth.totalWorks} trabajo(s)</span>
+            <strong>🚗 Placa: ${escapeHtml(selectedPlateGroup.plate)}</strong>
+            <span class="month-badge">${selectedPlateGroup.invoices.length} trabajo(s)</span>
         </div>
-        <div style="font-weight:bold; color:#007bff;">${formatPrice(selectedMonth.totalMoney)}</div>
+        <div style="font-weight:bold; color:#28a745;">${formatPrice(selectedPlateGroup.totalMoney)}</div>
     `;
     container.appendChild(topBar);
 
@@ -1358,10 +1485,7 @@ function renderClientMonthlyBreakdown(client, invoices) {
     const body = document.createElement('div');
     body.className = 'month-group-body';
 
-    selectedMonth.invoices.forEach(inv => {
-        const carLabel = inv.carDetails
-            ? `${inv.carDetails.year || ''} ${inv.carDetails.make || ''} ${inv.carDetails.model || ''} ${inv.carDetails.plate ? '(' + inv.carDetails.plate + ')' : ''}`.trim()
-            : '';
+    selectedPlateGroup.invoices.forEach(inv => {
         const pending = isInvoicePending(inv);
         const itemsDesc = (inv.items || []).map(it => `• ${escapeHtml(it.description).replace(/\n/g, '<br>')} — <strong>${escapeHtml(it.cost || '')}</strong>`).join('<br>') || 'Sin detalle';
 
@@ -1372,9 +1496,8 @@ function renderClientMonthlyBreakdown(client, invoices) {
             <div style="flex: 1;">
                 <div style="font-weight:bold; color:#222;">
                     ${formatInvoiceNumber(inv.id)} — ${escapeHtml(inv.date)}
-                    ${pending ? '<span style="color:#dc3545; font-size:11px;">[DEBE / PENDIENTE]</span>' : ''}
+                    ${pending ? '<span style="color:#dc3545; font-size:11px;">[PENDIENTE]</span>' : '<span style="color:#28a745; font-size:11px;">[PAGADA]</span>'}
                 </div>
-                ${carLabel ? `<div style="font-size:11px; color:#555; margin-top:2px;">🚗 ${escapeHtml(carLabel)}</div>` : ''}
                 <div style="font-size:12px; color:#333; margin-top:4px;">${itemsDesc}</div>
             </div>
             <div style="text-align:right; font-weight:bold; color:${pending ? '#dc3545' : '#28a745'}; min-width:85px;">
@@ -1452,17 +1575,27 @@ function renderClientDebtsSection(client, invoices) {
     });
 }
 
-window.markInvoiceAsPaid = async function (clientId, invoiceId) {
-    if (!confirm(`¿Confirmas que ya pagaron la factura ${formatInvoiceNumber(invoiceId)}?`)) return;
-
+// CAMBIAR ESTADO DE PAGO (INTERRUPTOR PAGADA / PENDIENTE)
+window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
     const clients = loadClients();
     const clientIndex = clients.findIndex(c => c.id === clientId);
     if (clientIndex === -1) return;
 
     const clientObj = clients[clientIndex];
+    const targetInv = (clientObj.invoices || []).find(i => i.id === invoiceId);
+    if (!targetInv) return;
+
+    const currentlyPending = isInvoicePending(targetInv);
+    const newStatus = currentlyPending ? 'paid' : 'pending';
+    const confirmMsg = currentlyPending
+        ? `¿Marcar la factura ${formatInvoiceNumber(invoiceId)} como PAGADA?`
+        : `¿Marcar la factura ${formatInvoiceNumber(invoiceId)} como PENDIENTE DE PAGO (DEUDA)?`;
+
+    if (!confirm(confirmMsg)) return;
+
     const updatedInvoices = (clientObj.invoices || []).map(inv => {
         if (inv.id === invoiceId) {
-            return { ...inv, paymentStatus: 'paid', isPending: false };
+            return { ...inv, paymentStatus: newStatus, isPending: (newStatus === 'pending') };
         }
         return inv;
     });
@@ -1482,11 +1615,21 @@ window.markInvoiceAsPaid = async function (clientId, invoiceId) {
 
     await refreshClientsCache();
 
+    // Actualizar la factura que se está viendo en pantalla si está abierta
+    if (currentlyViewedInvoice && currentlyViewedInvoice.id === invoiceId) {
+        currentlyViewedInvoice.paymentStatus = newStatus;
+        currentlyViewedInvoice.isPending = (newStatus === 'pending');
+        viewSavedInvoice(currentlyViewedInvoice, previousViewerScreen);
+    }
+};
+
+window.markInvoiceAsPaid = async function (clientId, invoiceId) {
+    await window.toggleInvoicePaymentStatus(clientId, invoiceId);
     const activeDebtsScreen = document.getElementById('debts-screen')?.classList.contains('active');
     if (activeDebtsScreen) {
         renderDebtsScreen();
-    } else {
-        showClientHistory(clientId);
+    } else if (currentClient) {
+        showClientHistory(currentClient.id);
     }
 };
 
@@ -1820,6 +1963,7 @@ window.showClientHistory = function (clientId) {
     }
 
     activeClientMonthKey = null;
+    activeClientPlate = null;
     renderClientMonthlyBreakdown(client, invoices);
     renderClientDebtsSection(client, invoices);
     switchClientHistoryTab('vehicles');
@@ -1852,17 +1996,26 @@ window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen
     const banner = target.querySelector('#payment-status-banner');
     if (banner && !isInspection) {
         banner.style.display = 'block';
+        banner.style.cursor = 'pointer';
+        banner.title = 'Haz clic para cambiar el estado de pago';
+
         if (pending) {
             banner.style.backgroundColor = '#fff3cd';
             banner.style.color = '#856404';
             banner.style.border = '1px solid #ffeeba';
-            banner.innerHTML = '⏳ <strong>FACTURA PENDIENTE / DEUDA SIN PAGAR</strong>';
+            banner.innerHTML = '⏳ <strong>FACTURA PENDIENTE / DEUDA SIN PAGAR</strong> <span style="font-size:11px; text-decoration:underline; margin-left:10px;">(Toca aquí para marcar como PAGADA)</span>';
         } else {
             banner.style.backgroundColor = '#d1e7dd';
             banner.style.color = '#0f5132';
             banner.style.border = '1px solid #badbcc';
-            banner.innerHTML = '✅ <strong>FACTURA PAGADA</strong>';
+            banner.innerHTML = '✅ <strong>FACTURA PAGADA</strong> <span style="font-size:11px; text-decoration:underline; margin-left:10px;">(Toca aquí para marcar como PENDIENTE)</span>';
         }
+
+        banner.onclick = function () {
+            if (currentClient && currentClient.id) {
+                toggleInvoicePaymentStatus(currentClient.id, invoice.id);
+            }
+        };
     }
 
     const details = invoice.carDetails || {};
