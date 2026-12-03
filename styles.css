@@ -848,7 +848,16 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         height: 100% !important;
     }
 
-    .no-print, #login-overlay, .back-button, #controls, #invoice-viewer-controls, #addItemContainer, #addInspectionContainer, .delete-btn {
+    /* Ocultar elementos interactivos y avisos de estado al imprimir */
+    .no-print, 
+    #payment-status-banner,
+    #login-overlay, 
+    .back-button, 
+    #controls, 
+    #invoice-viewer-controls, 
+    #addItemContainer, 
+    #addInspectionContainer, 
+    .delete-btn {
         display: none !important;
     }
 
