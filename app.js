@@ -284,7 +284,9 @@ async function showScreen(screenId) {
     });
     document.getElementById(screenId).classList.add('active');
 
-    if (screenId === 'clients-screen') {
+    if (screenId === 'main-menu') {
+        renderStartupNotesBanner();
+    } else if (screenId === 'clients-screen') {
         renderClientList(clientListDiv, false);
     } else if (screenId === 'select-client-invoice') {
         renderClientList(invoiceClientListDiv, currentPaymentStatus === 'pending' ? 'pending' : true);
@@ -1535,12 +1537,14 @@ window.addNoteReminder = function () {
     if (titleInput) titleInput.value = '';
     if (textInput) textInput.value = '';
     renderNotesList();
+    renderStartupNotesBanner();
 };
 
 window.toggleNoteDone = function (noteId) {
     const notes = loadNotes().map(n => n.id === noteId ? { ...n, done: !n.done } : n);
     saveNotesArray(notes);
     renderNotesList();
+    renderStartupNotesBanner();
 };
 
 window.deleteNoteReminder = function (noteId) {
@@ -1548,6 +1552,7 @@ window.deleteNoteReminder = function (noteId) {
     const notes = loadNotes().filter(n => n.id !== noteId);
     saveNotesArray(notes);
     renderNotesList();
+    renderStartupNotesBanner();
 };
 
 function renderNotesList() {
@@ -1585,6 +1590,54 @@ function renderNotesList() {
         listEl.appendChild(div);
     });
 }
+
+// Banner al iniciar la app con notas pendientes
+window.renderStartupNotesBanner = function () {
+    const banner = document.getElementById('startup-notes-banner');
+    if (!banner) return;
+
+    const pendingNotes = loadNotes().filter(n => !n.done);
+    if (pendingNotes.length === 0) {
+        banner.style.display = 'none';
+        banner.innerHTML = '';
+        return;
+    }
+
+    const itemsHtml = pendingNotes.slice(0, 5).map(n => `
+        <div class="startup-notes-item">
+            <div>
+                <strong style="color:#1e293b;">${escapeHtml(n.title)}</strong>
+                ${n.text ? `<div style="font-size:12px; color:#475569; margin-top:2px;">${escapeHtml(n.text)}</div>` : ''}
+            </div>
+            <button type="button" onclick="toggleNoteDone(${n.id})" style="background:#28a745; color:#fff; border:none; padding:4px 9px; border-radius:4px; font-size:11px; font-weight:bold; flex-shrink:0;">
+                Listo
+            </button>
+        </div>
+    `).join('');
+
+    const extraText = pendingNotes.length > 5
+        ? `<div style="font-size:11px; color:#64748b; margin-top:6px;">Y ${pendingNotes.length - 5} nota(s) más en Notas.</div>`
+        : '';
+
+    banner.style.display = 'block';
+    banner.innerHTML = `
+        <div class="startup-notes-header">
+            <div style="font-weight:bold; color:#92400e; font-size:14px;">
+                📌 Recordatorios al entrar (${pendingNotes.length} pendiente(s))
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" onclick="showScreen('notes-screen')" style="background:#f59e0b; color:#fff; border:none; padding:5px 10px; border-radius:4px; font-size:11px; font-weight:bold;">
+                    Ver / Agregar Notas
+                </button>
+                <button type="button" onclick="document.getElementById('startup-notes-banner').style.display='none'" style="background:#e2e8f0; color:#334155; border:none; padding:5px 9px; border-radius:4px; font-size:11px; font-weight:bold;">
+                    Ocultar
+                </button>
+            </div>
+        </div>
+        ${itemsHtml}
+        ${extraText}
+    `;
+};
 
 // --- 8C. CLIENT HISTORY VIEW ---
 window.showClientHistory = function (clientId) {
