@@ -99,8 +99,7 @@ async function refreshClientsCache() {
         ...client,
         invoices: client.invoices || []
     }));
-    
-    // Sincronizar el contador global con el folio máximo encontrado en la base de datos
+
     syncMaxInvoiceCounter();
     return cachedClients;
 }
@@ -1133,25 +1132,34 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null) {
                 label: info.label,
                 sortVal: info.sortVal,
                 totalMoney: 0,
+                unpaidMoney: 0,
                 totalWorks: 0,
                 clientsMap: {}
             };
         }
 
         const invMoney = parseMoneyNumber(inv.totalDue);
+        const isPending = isInvoicePending(inv);
         groups[info.key].totalMoney += invMoney;
+        if (isPending) {
+            groups[info.key].unpaidMoney += invMoney;
+        }
         groups[info.key].totalWorks += 1;
 
         if (!groups[info.key].clientsMap[clientName]) {
             groups[info.key].clientsMap[clientName] = {
                 clientName,
                 totalMoney: 0,
+                unpaidMoney: 0,
                 totalWorks: 0,
                 platesMap: {}
             };
         }
 
         groups[info.key].clientsMap[clientName].totalMoney += invMoney;
+        if (isPending) {
+            groups[info.key].clientsMap[clientName].unpaidMoney += invMoney;
+        }
         groups[info.key].clientsMap[clientName].totalWorks += 1;
 
         const plate = (inv.carDetails && inv.carDetails.plate) ? inv.carDetails.plate.trim().toUpperCase() : 'SIN PLACA';
@@ -1162,11 +1170,15 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null) {
                 plate,
                 carName,
                 totalMoney: 0,
+                unpaidMoney: 0,
                 invoices: []
             };
         }
 
         groups[info.key].clientsMap[clientName].platesMap[plate].totalMoney += invMoney;
+        if (isPending) {
+            groups[info.key].clientsMap[clientName].platesMap[plate].unpaidMoney += invMoney;
+        }
         groups[info.key].clientsMap[clientName].platesMap[plate].invoices.push(inv);
     });
 
@@ -1245,6 +1257,9 @@ window.renderGlobalMonthlySummary = function () {
 
         sortedMonths.forEach(m => {
             const clientCount = Object.keys(m.clientsMap).length;
+            const debtBadge = m.unpaidMoney > 0
+                ? `<div style="font-size:12px; color:#dc3545; font-weight:bold; margin-top:3px;">Deuda del mes: ${formatPrice(m.unpaidMoney)}</div>`
+                : `<div style="font-size:12px; color:#28a745; margin-top:3px;">Sin deuda en el mes</div>`;
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'month-select-btn';
@@ -1252,6 +1267,7 @@ window.renderGlobalMonthlySummary = function () {
             btn.innerHTML = `
                 <div class="month-btn-title">📅 ${escapeHtml(m.label)}</div>
                 <div class="month-btn-meta">${clientCount} cliente(s) • ${m.totalWorks} trabajo(s)</div>
+                ${debtBadge}
                 <div class="month-btn-total">${formatPrice(m.totalMoney)}</div>
             `;
             grid.appendChild(btn);
@@ -1274,8 +1290,9 @@ window.renderGlobalMonthlySummary = function () {
             <div>
                 <strong>📅 ${escapeHtml(selectedMonth.label)}</strong>
                 <span class="month-badge">${monthClients.length} cliente(s) • ${selectedMonth.totalWorks} trabajo(s)</span>
+                <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda del mes: ${formatPrice(selectedMonth.unpaidMoney)}</span>
             </div>
-            <div style="font-weight:bold; color:#007bff;">${formatPrice(selectedMonth.totalMoney)}</div>
+            <div style="font-weight:bold; color:#007bff;">Total: ${formatPrice(selectedMonth.totalMoney)}</div>
         `;
         container.appendChild(topBar);
 
@@ -1287,7 +1304,7 @@ window.renderGlobalMonthlySummary = function () {
             card.innerHTML = `
                 <div>
                     <div style="font-size:15px; font-weight:bold; color:#222;">👤 ${escapeHtml(cGroup.clientName)}</div>
-                    <div style="font-size:12px; color:#666; margin-top:2px;">${cGroup.totalWorks} trabajo(s)</div>
+                    <div style="font-size:12px; color:#666; margin-top:2px;">${cGroup.totalWorks} trabajo(s) ${cGroup.unpaidMoney > 0 ? `• <span style="color:#dc3545; font-weight:bold;">Debe: ${formatPrice(cGroup.unpaidMoney)}</span>` : ''}</div>
                 </div>
                 <div style="font-weight:bold; color:#28a745; font-size:14px;">${formatPrice(cGroup.totalMoney)} →</div>
             `;
@@ -1308,8 +1325,9 @@ window.renderGlobalMonthlySummary = function () {
             <div>
                 <strong>👤 ${escapeHtml(selectedClientGroup.clientName)}</strong>
                 <span class="month-badge">${escapeHtml(selectedMonth.label)} • ${selectedClientGroup.totalWorks} trabajo(s)</span>
+                <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda: ${formatPrice(selectedClientGroup.unpaidMoney)}</span>
             </div>
-            <div style="font-weight:bold; color:#28a745;">${formatPrice(selectedClientGroup.totalMoney)}</div>
+            <div style="font-weight:bold; color:#28a745;">Total: ${formatPrice(selectedClientGroup.totalMoney)}</div>
         `;
         container.appendChild(topBar);
 
@@ -1324,7 +1342,7 @@ window.renderGlobalMonthlySummary = function () {
             card.innerHTML = `
                 <div class="month-btn-title" style="color:#d9534f;">🚗 Placa: ${escapeHtml(pGroup.plate)}</div>
                 <div style="font-size:12px; color:#444; margin-top:3px;">${escapeHtml(pGroup.carName || 'Vehículo')}</div>
-                <div class="month-btn-meta">${pGroup.invoices.length} trabajo(s)</div>
+                <div class="month-btn-meta">${pGroup.invoices.length} trabajo(s) ${pGroup.unpaidMoney > 0 ? `• <span style="color:#dc3545; font-weight:bold;">Debe: ${formatPrice(pGroup.unpaidMoney)}</span>` : ''}</div>
                 <div class="month-btn-total">${formatPrice(pGroup.totalMoney)}</div>
             `;
             platesWrap.appendChild(card);
@@ -1342,8 +1360,9 @@ window.renderGlobalMonthlySummary = function () {
         <div>
             <strong>🚗 Placa: ${escapeHtml(selectedPlateGroup.plate)}</strong>
             <span class="month-badge">${selectedPlateGroup.invoices.length} trabajo(s)</span>
+            <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda: ${formatPrice(selectedPlateGroup.unpaidMoney)}</span>
         </div>
-        <div style="font-weight:bold; color:#28a745;">${formatPrice(selectedPlateGroup.totalMoney)}</div>
+        <div style="font-weight:bold; color:#28a745;">Total: ${formatPrice(selectedPlateGroup.totalMoney)}</div>
     `;
     container.appendChild(topBar);
 
@@ -1430,6 +1449,9 @@ function renderClientMonthlyBreakdown(client, invoices) {
         grid.className = 'month-buttons-grid';
 
         sortedMonths.forEach(m => {
+            const debtText = m.unpaidMoney > 0
+                ? `<div style="font-size:12px; color:#dc3545; font-weight:bold; margin-top:3px;">Deuda del mes: ${formatPrice(m.unpaidMoney)}</div>`
+                : `<div style="font-size:12px; color:#28a745; margin-top:3px;">Sin deuda en el mes</div>`;
             const btn = document.createElement('button');
             btn.type = "button";
             btn.className = 'month-select-btn';
@@ -1437,6 +1459,7 @@ function renderClientMonthlyBreakdown(client, invoices) {
             btn.innerHTML = `
                 <div class="month-btn-title">📅 ${escapeHtml(m.label)}</div>
                 <div class="month-btn-meta">${m.totalWorks} trabajo(s)</div>
+                ${debtText}
                 <div class="month-btn-total">${formatPrice(m.totalMoney)}</div>
             `;
             grid.appendChild(btn);
@@ -1458,8 +1481,9 @@ function renderClientMonthlyBreakdown(client, invoices) {
             <div>
                 <strong>📅 ${escapeHtml(selectedMonth.label)}</strong>
                 <span class="month-badge">${selectedMonth.totalWorks} trabajo(s)</span>
+                <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda del mes: ${formatPrice(selectedMonth.unpaidMoney)}</span>
             </div>
-            <div style="font-weight:bold; color:#007bff;">${formatPrice(selectedMonth.totalMoney)}</div>
+            <div style="font-weight:bold; color:#007bff;">Total: ${formatPrice(selectedMonth.totalMoney)}</div>
         `;
         container.appendChild(topBar);
 
@@ -1474,7 +1498,7 @@ function renderClientMonthlyBreakdown(client, invoices) {
             card.innerHTML = `
                 <div class="month-btn-title" style="color:#d9534f;">🚗 Placa: ${escapeHtml(pGroup.plate)}</div>
                 <div style="font-size:12px; color:#444; margin-top:3px;">${escapeHtml(pGroup.carName || 'Vehículo')}</div>
-                <div class="month-btn-meta">${pGroup.invoices.length} trabajo(s)</div>
+                <div class="month-btn-meta">${pGroup.invoices.length} trabajo(s) ${pGroup.unpaidMoney > 0 ? `• <span style="color:#dc3545; font-weight:bold;">Debe: ${formatPrice(pGroup.unpaidMoney)}</span>` : ''}</div>
                 <div class="month-btn-total">${formatPrice(pGroup.totalMoney)}</div>
             `;
             platesGrid.appendChild(card);
@@ -1493,8 +1517,9 @@ function renderClientMonthlyBreakdown(client, invoices) {
         <div>
             <strong>🚗 Placa: ${escapeHtml(selectedPlateGroup.plate)}</strong>
             <span class="month-badge">${selectedPlateGroup.invoices.length} trabajo(s)</span>
+            <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda: ${formatPrice(selectedPlateGroup.unpaidMoney)}</span>
         </div>
-        <div style="font-weight:bold; color:#28a745;">${formatPrice(selectedPlateGroup.totalMoney)}</div>
+        <div style="font-weight:bold; color:#28a745;">Total: ${formatPrice(selectedPlateGroup.totalMoney)}</div>
     `;
     container.appendChild(topBar);
 
@@ -1514,7 +1539,7 @@ function renderClientMonthlyBreakdown(client, invoices) {
             <div style="flex: 1;">
                 <div style="font-weight:bold; color:#222;">
                     ${formatInvoiceNumber(inv.id)} — ${escapeHtml(inv.date)}
-                    ${pending ? '<span style="color:#dc3545; font-size:11px;">[PENDIENTE]</span>' : '<span style="color:#28a745; font-size:11px;">[PAGADA]</span>'}
+                    ${pending ? '<span style="color:#dc3545; font-weight:bold; font-size:11px;">[PENDIENTE]</span>' : '<span style="color:#28a745; font-weight:bold; font-size:11px;">[PAGADA]</span>'}
                 </div>
                 <div style="font-size:12px; color:#333; margin-top:4px;">${itemsDesc}</div>
             </div>
@@ -1656,6 +1681,14 @@ window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
             isPending: (newStatus === 'pending')
         };
         viewSavedInvoice(currentlyViewedInvoice, previousViewerScreen);
+    }
+
+    // Refrescar si estamos en la vista por mes del cliente
+    const activeClientHist = document.getElementById('client-history-screen')?.classList.contains('active');
+    const activeMonthlyTab = document.getElementById('client-monthly-panel')?.style.display !== 'none';
+    if (activeClientHist && activeMonthlyTab && currentClient) {
+        const freshClient = loadClients().find(c => Number(c.id) === Number(currentClient.id)) || currentClient;
+        renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
     }
 };
 
@@ -2103,7 +2136,6 @@ window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen
         target.querySelector('#addInspectionContainer').style.display = 'none';
     }
 
-    // Banner / botón interactivo de pago en el visor de factura (Oculto en impresión)
     let viewerBanner = target.querySelector('#payment-status-banner');
     if (!viewerBanner && !isInspection) {
         viewerBanner = document.createElement('div');
@@ -2424,7 +2456,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
     });
 })();
 
-// --- 12. AUDITORÍA PRIVADA Y DEUDAS PERSONALES AGRUPADAS POR PERSONA ---
+// --- 12. AUDITORÍA PRIVADA Y DEUDAS PERSONALES AGRUPADAS POR PERSONA + ABONOS ---
 (function () {
     const AUDIT_PASS = 'D545ass1';
     const PERSONAL_ID = 999999;
@@ -2536,6 +2568,36 @@ document.getElementById('login-form').addEventListener('submit', async function 
         await renderPersonalDebtsList();
     };
 
+    window.abonarPersonalDebt = async function (id) {
+        const list = await getPersonalDebtsSafe();
+        const target = list.find(item => Number(item.id) === Number(id));
+        if (!target) return;
+
+        const currentAmt = parseFloat(target.amount) || 0;
+        const inputStr = prompt(`Deuda actual: $${currentAmt.toFixed(2)}\n¿Cuánto deseas abonar?`);
+        if (inputStr === null || inputStr.trim() === '') return;
+
+        const abono = parseFloat(inputStr);
+        if (isNaN(abono) || abono <= 0) {
+            alert("Ingresa un monto válido mayor a 0.");
+            return;
+        }
+
+        const nuevoMonto = Math.max(0, currentAmt - abono);
+        const marcadoPagado = nuevoMonto === 0;
+        const notaAbono = `[Abono: $${abono.toFixed(2)} el ${new Date().toLocaleDateString('en-US')}]`;
+        const nuevoTexto = target.text ? `${target.text}\n${notaAbono}` : notaAbono;
+
+        const updated = list.map(item =>
+            Number(item.id) === Number(id)
+                ? { ...item, amount: nuevoMonto, paid: marcadoPagado, text: nuevoTexto }
+                : item
+        );
+
+        await savePersonalDebtsSafe(updated);
+        await renderPersonalDebtsList();
+    };
+
     window.togglePersonalDebtPaid = async function (id) {
         const list = await getPersonalDebtsSafe();
         const updated = list.map(item =>
@@ -2561,7 +2623,6 @@ document.getElementById('login-form').addEventListener('submit', async function 
         const list = await getPersonalDebtsSafe();
         let totalGlobal = 0;
 
-        // Agrupar por nombre/concepto
         const personMap = {};
 
         list.forEach(item => {
@@ -2595,11 +2656,12 @@ document.getElementById('login-form').addEventListener('submit', async function 
         listEl.innerHTML = persons.map(group => {
             const itemsHtml = group.items.map(item => `
                 <div style="border-top:1px dashed #eee; padding-top:6px; margin-top:6px; font-size:12px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                         <span style="color:${item.paid ? '#28a745' : '#dc3545'}; font-weight:bold;">
                             $${(parseFloat(item.amount) || 0).toFixed(2)} ${item.paid ? '✓ (Liquidado)' : '⏳ (Pendiente)'}
                         </span>
                         <div style="display:flex; gap:4px;">
+                            ${!item.paid ? `<button type="button" onclick="abonarPersonalDebt(${item.id})" style="background:#007bff; color:#fff; border:none; padding:3px 7px; border-radius:3px; font-size:10px; font-weight:bold;">Abonar</button>` : ''}
                             <button type="button" onclick="togglePersonalDebtPaid(${item.id})" style="background:${item.paid ? '#6c757d' : '#28a745'}; color:#fff; border:none; padding:3px 7px; border-radius:3px; font-size:10px; font-weight:bold;">${item.paid ? "Reabrir" : "Marcar Pagado"}</button>
                             <button type="button" onclick="deletePersonalDebt(${item.id})" style="background:#dc3545; color:#fff; border:none; padding:3px 7px; border-radius:3px; font-size:10px; font-weight:bold;">Borrar</button>
                         </div>
