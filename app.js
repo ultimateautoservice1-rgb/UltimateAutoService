@@ -427,7 +427,7 @@ window.addNewClient = async function () {
 
     const newClientData = {
         name: name.trim(),
-        phone: phone ? phone.trim() : 'N/A',
+        phone: phone ? phone.replace(/[^0-9]/g, '') : 'N/A',
         invoices: []
     };
 
@@ -771,6 +771,8 @@ function resetInvoiceForm() {
         input.readOnly = false;
     });
 
+    customerNameInput.readOnly = false;
+
     warrantyWarranted.checked = false;
     warrantyNotWarranted.checked = false;
     warrantyWarranted.disabled = false;
@@ -810,7 +812,7 @@ window.startInvoiceForClient = function (clientId, paymentStatus = 'paid') {
     const invoiceNumberToDisplay = getInvoiceNumber();
 
     customerNameInput.value = currentClient.name;
-    customerNameInput.readOnly = true;
+    customerNameInput.readOnly = false; // Permite editar el nombre del cliente
 
     customerPhoneInput.value = currentClient.phone === 'N/A' ? '' : currentClient.phone;
     customerPhoneInput.readOnly = false;
@@ -882,7 +884,7 @@ window.editSavedInvoice = function () {
     carVinInput.value = currentlyViewedInvoice.carDetails.vin || '';
 
     customerNameInput.value = currentlyViewedInvoice.customerName || '';
-    customerNameInput.readOnly = true;
+    customerNameInput.readOnly = false; // Permite editar el nombre al modificar factura
     customerPhoneInput.value = currentlyViewedInvoice.customerPhone || '';
     customerPhoneInput.readOnly = false;
     customerLicenseInput.value = currentlyViewedInvoice.customerLicense || '';
@@ -921,7 +923,7 @@ window.saveInvoice = async function (shouldPrint = true) {
     try {
         const invoiceIdToSave = editingInvoiceId !== null ? editingInvoiceId : getInvoiceNumber();
         const saveDate = editingInvoiceId !== null ? document.getElementById('currentDate').textContent : new Date().toLocaleString('en-US');
-        const clientNameToSave = currentClient ? currentClient.name : (customerNameInput.value.trim() || 'Inspection Client');
+        const clientNameToSave = customerNameInput.value.trim() || (currentClient ? currentClient.name : 'Inspection Client');
 
         const statusLabelText = currentPaymentStatus === 'pending' ? ' [PENDIENTE / DEBE]' : '';
         const actionText = shouldPrint ? "saving, printing, and completing" : "saving";
@@ -992,6 +994,7 @@ window.saveInvoice = async function (shouldPrint = true) {
                     const { error: clientUpdateErr } = await supabaseClient
                         .from('clientes')
                         .update({
+                            name: clientNameToSave,
                             invoices: updatedInvoices,
                             phone: customerPhoneInput.value || clients[clientIndex].phone
                         })
@@ -2310,6 +2313,13 @@ function initializeApp() {
             e.stopPropagation();
         }
     });
+
+    // Filtro estricto para aceptar SOLO NÚMEROS en el teléfono
+    if (customerPhoneInput) {
+        customerPhoneInput.addEventListener('input', function () {
+            this.value = this.value.replace(/[^0-9]/g, '');
+        });
+    }
 
     totalCheckboxes.forEach(checkbox => {
         checkbox.addEventListener('change', function () {
