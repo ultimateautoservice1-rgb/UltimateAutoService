@@ -5,7 +5,6 @@
     padding: 0;
 }
 
-
 body {
     font-family: Arial, sans-serif;
     color: #333;
@@ -124,6 +123,7 @@ button {
     display: flex;
     gap: 10px;
     justify-content: flex-end;
+    flex-wrap: wrap;
 }
 
 #controls button, #invoice-viewer-controls button {
@@ -262,21 +262,118 @@ button {
     font-size: 13px;
 }
 
-.debtor-card, .debt-invoice-card {
+.debtor-card {
     border: 1px solid #f5c2c7;
     background: #fffafa;
     border-radius: 8px;
-    padding: 12px 14px;
-    margin-bottom: 12px;
+    padding: 14px;
+    margin-bottom: 16px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
-.debt-count-pill {
-    background: #dc3545;
-    color: #fff;
-    padding: 2px 9px;
-    border-radius: 12px;
+.debt-plate-box {
+    background: #ffffff;
+    border: 1px solid #f1aeb5;
+    border-radius: 6px;
+    margin-top: 10px;
+    overflow: hidden;
+}
+
+.debt-plate-header {
+    background: #ffebe9;
+    padding: 8px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #f5c2c7;
+}
+
+.debt-plate-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #d9534f;
+}
+
+.debt-plate-subtitle {
     font-size: 11px;
-    margin-left: 8px;
+    color: #666;
+}
+
+.debt-plate-total {
+    font-size: 12px;
+    font-weight: bold;
+    color: #b02a37;
+}
+
+.debt-plate-body {
+    padding: 6px 10px;
+}
+
+.debt-invoice-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px dashed #eee;
+}
+
+.debt-invoice-row:last-child {
+    border-bottom: none;
+}
+
+.debt-invoice-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.btn-invoice-link {
+    background: #e7f1ff;
+    color: #0d6efd;
+    border: 1px solid #9ec5fe;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-weight: bold;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.btn-invoice-link:hover {
+    background: #0d6efd;
+    color: #ffffff;
+}
+
+.debt-invoice-date {
+    font-size: 11px;
+    color: #777;
+}
+
+.debt-invoice-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.debt-invoice-price {
+    font-weight: bold;
+    color: #dc3545;
+    font-size: 13px;
+}
+
+.btn-pay-action {
+    background: #198754;
+    color: #ffffff;
+    border: none;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.btn-pay-action:hover {
+    background: #146c43;
 }
 
 .note-form-box {
@@ -371,7 +468,7 @@ button {
     display: flex;
     gap: 15px;
     align-items: center;
-    width: 45%;
+    width: 48%;
 }
 
 .taller-logo {
@@ -396,6 +493,33 @@ button {
     font-weight: bold;
     color: #000;
     margin-top: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.editable-date-input {
+    border: 1px dashed #adb5bd;
+    background: #f8f9fa;
+    color: #000;
+    font-weight: bold;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    width: 155px;
+}
+
+.editable-date-input:focus {
+    outline: none;
+    border: 1px solid #007bff;
+    background: #ffffff;
+}
+
+.editable-date-input[readonly] {
+    border: none;
+    background: transparent;
+    padding: 0;
 }
 
 /* --- HEADER INPUTS (VEHICLE & CLIENT DETAILS) --- */
@@ -429,7 +553,7 @@ button {
 
 .header-right .field-row input:placeholder-shown {
     border-bottom: 1px dashed #ccc;
-    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="%23cccccc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>');
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="%23cccccc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>');
     background-repeat: no-repeat;
     background-position: right 4px center;
 }
@@ -532,12 +656,55 @@ button {
 #itemsTable th, #itemsTable td {
     border: 1px solid #dee2e6;
     padding: 8px;
+    vertical-align: top;
 }
 
 #itemsTable th {
     background-color: #e9ecef;
     font-size: 11px;
     text-transform: uppercase;
+}
+
+.editable-desc-area {
+    display: inline-block;
+    width: 92%;
+    min-height: 18px;
+    padding: 2px 4px;
+    border-radius: 3px;
+    outline: none;
+    white-space: pre-wrap;
+    word-break: break-word;
+    cursor: text;
+    transition: background-color 0.15s ease;
+}
+
+.editable-desc-area:hover {
+    background-color: #f8f9fa;
+}
+
+.editable-desc-area:focus {
+    background-color: #fffde7;
+    box-shadow: inset 0 0 0 1px #ffc107;
+}
+
+.inline-price-input {
+    width: 85px;
+    text-align: right;
+    border: 1px dashed #ced4da;
+    border-radius: 4px;
+    padding: 2px 5px;
+    font-size: 13px;
+    background: #f8f9fa;
+}
+
+.inline-price-input:focus {
+    outline: none;
+    border: 1px solid #007bff;
+    background: #ffffff;
+}
+
+.print-only-price {
+    display: none;
 }
 
 .text-center { text-align: center; }
@@ -833,6 +1000,17 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         max-width: 100% !important;
         flex: 1 1 auto !important;
     }
+
+    .debt-invoice-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+    }
+
+    .debt-invoice-right {
+        width: 100%;
+        justify-content: space-between;
+    }
 }
 
 /* --- ESTILOS DE IMPRESIÓN --- */
@@ -849,7 +1027,6 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         height: 100% !important;
     }
 
-    /* Ocultar elementos interactivos y avisos de estado al imprimir */
     .no-print, 
     #payment-status-banner,
     #login-overlay, 
@@ -858,8 +1035,26 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     #invoice-viewer-controls, 
     #addItemContainer, 
     #addInspectionContainer, 
-    .delete-btn {
+    .delete-btn,
+    .inline-price-input {
         display: none !important;
+    }
+
+    .print-only-price {
+        display: inline !important;
+    }
+
+    .editable-date-input {
+        border: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+        width: auto !important;
+    }
+
+    .editable-desc-area {
+        background: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
     }
 
     .invoice-box {
