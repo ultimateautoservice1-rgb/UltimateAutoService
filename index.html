@@ -1,74 +1,79 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ULTIMATE AUTO HAUZ - Client & Invoice Management</title>
-    <link rel="icon" type="image/png" href="LOGOTIPO.png">
-    <link rel="stylesheet" href="styles.css?v=2.0">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ULTIMATE AUTO HAUZ — Facturación e Inspección</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
+<!-- PANTALLA DE INICIO DE SESIÓN -->
 <div id="login-overlay">
     <div id="login-form-box">
-        <h2>Invoice System Login</h2>
+        <h2>ULTIMATE AUTO HAUZ</h2>
+        <p style="font-size:12px; color:#666; margin-bottom:15px;">Acceso al Sistema del Taller</p>
         <form id="login-form">
-            <input type="text" id="username" placeholder="Username" required>
-            <input type="password" id="password" placeholder="Password" required>
-            <button type="submit">Login</button>
-            <p id="login-message" style="color: red; margin-top: 10px;"></p>
+            <input type="text" id="username" placeholder="Usuario" required autocomplete="username">
+            <input type="password" id="password" placeholder="Contraseña" required autocomplete="current-password">
+            <button type="submit">Entrar</button>
         </form>
+        <p id="login-message" style="color:#dc3545; font-size:12px; margin-top:10px;"></p>
     </div>
 </div>
 
-<div class="invoice-box" id="app-container" style="display: none;">
+<!-- CONTENEDOR PRINCIPAL DE LA APLICACIÓN -->
+<div id="app-container" class="invoice-box" style="display:none;">
 
     <!-- MENÚ PRINCIPAL -->
-    <div id="main-menu" class="screen active">
-        <h2>Main Menu</h2>
+    <div id="main-menu" class="screen">
+        <h2>ULTIMATE AUTO HAUZ — Panel Principal</h2>
 
         <div id="startup-notes-banner" class="startup-notes-banner" style="display:none;"></div>
 
         <div class="menu-grid">
-            <button class="menu-button" onclick="openNewInvoiceFlow('paid')">
-                📄 Facturación
+            <button type="button" class="menu-button" onclick="openNewInvoiceFlow('paid')">
+                📄 Nueva Factura (Pagada)
             </button>
-            <button class="menu-button" style="background-color: #fd7e14;" onclick="openNewInvoiceFlow('pending')">
-                ⏳ Factura Pendiente
+            <button type="button" class="menu-button" style="background-color:#dc3545;" onclick="openNewInvoiceFlow('pending')">
+                ⏳ Nueva Factura Pendiente
             </button>
-            <button class="menu-button" style="background-color: #dc3545;" onclick="showScreen('debts-screen')">
-                💳 Deudas
+            <button type="button" class="menu-button" style="background-color:#17a2b8;" onclick="startNewInspection()">
+                🔍 Nueva Inspección
             </button>
-            <button class="menu-button" style="background-color: #28a745;" onclick="startNewInspection()">
-                📋 Inspecciones
+            <button type="button" class="menu-button" style="background-color:#28a745;" onclick="showScreen('clients-screen')">
+                👤 Clientes e Historial
             </button>
-            <button class="menu-button" onclick="showScreen('clients-screen')">
-                👤 Clientes
+            <button type="button" class="menu-button" style="background-color:#6610f2;" onclick="showScreen('search-invoices-screen')">
+                🔎 Buscar Placa / Factura
             </button>
-            <button class="menu-button" style="background-color: #17a2b8;" onclick="showScreen('search-invoices-screen')">
-                🔍 Buscar Factura
+            <button type="button" class="menu-button" style="background-color:#fd7e14;" onclick="showScreen('debts-screen')">
+                💳 Deudas por Cobrar
             </button>
-            <button class="menu-button" style="background-color: #6610f2;" onclick="showScreen('monthly-summary-screen')">
+            <button type="button" class="menu-button" style="background-color:#0d6efd;" onclick="showScreen('monthly-summary-screen')">
                 📅 Trabajos por Mes
             </button>
-            <button class="menu-button" style="background-color: #6c757d;" onclick="showScreen('notes-screen')">
-                📝 Notas
+            <button type="button" class="menu-button" style="background-color:#eab308; color:#000;" onclick="showScreen('notes-screen')">
+                📝 Notas y Recordatorios
+            </button>
+            <button type="button" class="menu-button" style="background-color:#6c757d;" onclick="showScreen('archive-screen')">
+                📦 Archivo de Recibos
+            </button>
+            <button type="button" class="menu-button" style="background-color:#343a40;" onclick="accessAuditSystem()">
+                🔒 Auditoría y Deudas Privadas
             </button>
         </div>
 
-        <div style="margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-            <button type="button" onclick="exportBackupJSON()" style="background:#343a40; color:#fff; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:600;">
-                ⬇️ Descargar Respaldo (.JSON)
+        <div style="margin-top:22px; padding-top:15px; border-top:1px solid #dee2e6; display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
+            <button type="button" onclick="exportBackupJSON()" style="background:#198754; color:#fff; border:none; padding:8px 14px; border-radius:5px; font-size:12px; font-weight:bold;">
+                ⬇️ Exportar Respaldo JSON
             </button>
-            <button type="button" onclick="accessAuditSystem()" style="background:#495057; color:#fff; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:600;">
-                🔒 Auditoría DB
+            <button type="button" onclick="triggerImportBackupJSON()" style="background:#0d6efd; color:#fff; border:none; padding:8px 14px; border-radius:5px; font-size:12px; font-weight:bold;">
+                ⬆️ Importar Respaldo JSON
             </button>
-            <button type="button" onclick="triggerImportBackupJSON()" style="background:#6f42c1; color:#fff; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:600;">
-                📥 Cargar Respaldo (.JSON)
-            </button>
-            <button type="button" onclick="migrateOldIndexedDBToSupabase()" style="background:#17a2b8; color:#fff; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:600;">
-                🔄 Migrar IndexedDB a Supabase
+            <button type="button" onclick="migrateOldIndexedDBToSupabase()" style="background:#495057; color:#fff; border:none; padding:8px 14px; border-radius:5px; font-size:12px; font-weight:bold;">
+                ☁️ Migrar IndexedDB a Supabase
             </button>
             <input type="file" id="import-json-file" accept=".json,application/json" style="display:none;" onchange="handleImportBackupFile(event)">
         </div>
@@ -76,9 +81,9 @@
 
     <!-- PANTALLA SECRETA: DEUDAS PERSONALES Y AUDITORÍA -->
     <div id="personal-debts-screen" class="screen">
-        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
         <h2>🔒 Registros de Auditoría y Control Interno</h2>
-        
+
         <div class="note-form-box">
             <input type="text" id="pdebt-title" placeholder="Concepto o nombre..." style="width:100%; padding:8px 10px; margin-bottom:8px; border:1px solid #ccc; border-radius:4px;">
             <input type="number" id="pdebt-amount" placeholder="Monto ($)" step="0.01" style="width:100%; padding:8px 10px; margin-bottom:8px; border:1px solid #ccc; border-radius:4px;">
@@ -94,22 +99,30 @@
 
     <!-- PANTALLA DE DEUDAS Y TRABAJOS PENDIENTES -->
     <div id="debts-screen" class="screen">
-        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
         <h2>💳 Deudas y Trabajos Pendientes por Cobrar</h2>
         <div id="debts-global-summary" class="debt-summary-banner"></div>
         <div id="debts-list-container"></div>
     </div>
 
+    <!-- PANTALLA DE ARCHIVO POR MES -->
+    <div id="archive-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>📦 Archivo de Recibos (Duplicados / Erróneos)</h2>
+        <p style="font-size:12px; color:#666; margin-bottom:12px;">Recibos enviados a archivo agrupados por mes. No suman dinero, no aparecen como deuda y no alteran los folios.</p>
+        <div id="archive-monthly-list"></div>
+    </div>
+
     <!-- PANTALLA DE TRABAJOS POR MES (GENERAL) -->
     <div id="monthly-summary-screen" class="screen">
-        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
         <h2>📅 Trabajos Realizados por Mes</h2>
         <div id="global-monthly-list"></div>
     </div>
 
     <!-- PANTALLA DE NOTAS / RECORDATORIOS -->
     <div id="notes-screen" class="screen">
-        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
         <h2>📝 Notas y Recordatorios del Taller</h2>
 
         <div class="note-form-box">
@@ -125,7 +138,7 @@
 
     <!-- PANTALLA DE BÚSQUEDA GLOBAL -->
     <div id="search-invoices-screen" class="screen">
-        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
         <h2>🔍 Búsqueda de Mantenimientos y Facturas</h2>
 
         <div class="search-type-toggles">
@@ -144,8 +157,8 @@
     <!-- PANTALLA HISTORIAL DEL VEHÍCULO -->
     <div id="vehicle-history-screen" class="screen">
         <div class="no-print" style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
-            <button class="back-button" style="margin-bottom: 0;" id="vehicle-history-back-btn" onclick="goBackFromVehicleHistory()">← Volver</button>
-            <button style="background-color: #28a745; color: white; padding: 8px 14px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 12px;" onclick="window.print()">🖨️ Imprimir Historial</button>
+            <button type="button" class="back-button" style="margin-bottom: 0;" id="vehicle-history-back-btn" onclick="goBackFromVehicleHistory()">← Volver</button>
+            <button type="button" style="background-color: #28a745; color: white; padding: 8px 14px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 12px;" onclick="window.print()">🖨️ Imprimir Historial</button>
         </div>
 
         <div id="vehicle-history-print-area" style="background: white; padding: 15px; border-radius: 8px; border: 1px solid #ddd; position: relative; z-index: 1;">
@@ -185,12 +198,12 @@
 
     <!-- PANTALLA DE CLIENTES -->
     <div id="clients-screen" class="screen">
-        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
         <h2>👤 Client Management</h2>
 
         <div id="client-controls">
             <input type="text" id="client-search" placeholder="Search client by name or phone..." onkeyup="searchClients()">
-            <button id="add-client-btn" onclick="addNewClient()">+ Add New Client</button>
+            <button type="button" id="add-client-btn" onclick="addNewClient()">+ Add New Client</button>
         </div>
 
         <div class="client-list" id="client-list"></div>
@@ -198,7 +211,7 @@
 
     <!-- PANTALLA SELECCIONAR CLIENTE PARA NUEVA FACTURA -->
     <div id="select-client-invoice" class="screen">
-        <button class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
         <h2 id="select-client-title">📄 Start New Invoice - Select Client</h2>
 
         <div id="select-client-controls">
@@ -210,7 +223,7 @@
 
     <!-- PANTALLA HISTORIAL DEL CLIENTE -->
     <div id="client-history-screen" class="screen">
-        <button class="back-button" onclick="showScreen('clients-screen')">← Back to Clients</button>
+        <button type="button" class="back-button" onclick="showScreen('clients-screen')">← Back to Clients</button>
         <h2 id="history-client-name"></h2>
 
         <div class="client-subtabs">
@@ -237,13 +250,14 @@
 
     <!-- PANTALLA PRINCIPAL DE FACTURA / INSPECCIÓN -->
     <div id="invoice-content" class="screen">
-        <button class="back-button" onclick="cancelInvoice()">← Cancel & Back</button>
+        <button type="button" class="back-button" onclick="cancelInvoice()">← Cancel & Back</button>
 
         <div id="payment-status-banner" style="display:none; padding:10px 14px; border-radius:6px; margin-bottom:12px; font-size:12px;"></div>
 
         <div id="controls">
-            <button id="save-only-invoice-btn" onclick="saveInvoice(false)">💾 Guardar sin imprimir</button>
-            <button id="save-invoice-btn" onclick="saveInvoice(true)">💾 Guardar e Imprimir</button>
+            <button type="button" id="archive-invoice-btn" onclick="archiveCurrentInvoice()" style="display:none; background-color:#6c757d;">📦 Mandar a Archivo</button>
+            <button type="button" id="save-only-invoice-btn" onclick="saveInvoice(false)">💾 Guardar sin imprimir</button>
+            <button type="button" id="save-invoice-btn" onclick="saveInvoice(true)">💾 Guardar e Imprimir</button>
         </div>
 
         <div id="invoice-template">
@@ -258,7 +272,11 @@
                         <p>1246 N PULASKI RD, CHICAGO IL 60651</p>
                         <p>PHONE: (773) 537-5917</p>
                         <p>LICENCE NO: **2463157**</p>
-                        <p id="doc-folio-meta">FOLIO: <span id="invoiceNumberDisplay"></span> | DATE: <span id="currentDate"></span></p>
+                        <p id="doc-folio-meta">
+                            <span>FOLIO: <span id="invoiceNumberDisplay"></span></span>
+                            <span>| DATE:</span>
+                            <input type="text" id="currentDateInput" class="editable-date-input" title="Edita fecha y hora (MM/DD/YYYY, HH:MM:SS AM/PM)">
+                        </p>
                     </div>
                 </div>
 
@@ -393,9 +411,10 @@
     <!-- VISOR DE FACTURA GUARDADA -->
     <div id="invoice-viewer" class="screen">
         <div id="invoice-viewer-controls">
-            <button class="back-button" id="viewer-back-btn" onclick="goBackFromViewer()">← Back</button>
-            <button id="viewer-edit-btn" onclick="editSavedInvoice()" style="background-color: #ffc107; color: #000;">✏️ Edit Invoice</button>
-            <button id="viewer-print-btn" onclick="printInvoicePrompt()">🖨️ Print View</button>
+            <button type="button" class="back-button" id="viewer-back-btn" onclick="goBackFromViewer()">← Back</button>
+            <button type="button" id="viewer-restore-btn" onclick="restoreArchivedInvoice()" style="display:none; background-color:#198754;">♻️ Restaurar de Archivo</button>
+            <button type="button" id="viewer-edit-btn" onclick="editSavedInvoice()" style="background-color: #ffc107; color: #000;">✏️ Edit Invoice</button>
+            <button type="button" id="viewer-print-btn" onclick="printInvoicePrompt()">🖨️ Print View</button>
         </div>
 
         <div id="viewer-content-area"></div>
