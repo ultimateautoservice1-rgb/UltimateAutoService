@@ -13,7 +13,6 @@
 <div id="login-overlay">
     <div id="login-form-box">
         <h2>ULTIMATE AUTO HAUZ</h2>
-        <p style="font-size:12px; color:#666; margin-bottom:15px;">Acceso al Sistema del Taller</p>
         <form id="login-form">
             <input type="text" id="username" placeholder="Usuario" required autocomplete="username">
             <input type="password" id="password" placeholder="Contraseña" required autocomplete="current-password">
@@ -60,9 +59,6 @@
             <button type="button" class="menu-button" style="background-color:#6c757d;" onclick="showScreen('archive-screen')">
                 📦 Archivo de Recibos
             </button>
-            <button type="button" class="menu-button" style="background-color:#343a40;" onclick="accessAuditSystem()">
-                🔒 Auditoría y Deudas Privadas
-            </button>
         </div>
 
         <div style="margin-top:22px; padding-top:15px; border-top:1px solid #dee2e6; display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
@@ -74,6 +70,9 @@
             </button>
             <button type="button" onclick="migrateOldIndexedDBToSupabase()" style="background:#495057; color:#fff; border:none; padding:8px 14px; border-radius:5px; font-size:12px; font-weight:bold;">
                 ☁️ Migrar IndexedDB a Supabase
+            </button>
+            <button type="button" onclick="accessAuditSystem()" style="background:#343a40; color:#fff; border:none; padding:8px 14px; border-radius:5px; font-size:12px; font-weight:bold;">
+                🔒 Auditoría
             </button>
             <input type="file" id="import-json-file" accept=".json,application/json" style="display:none;" onchange="handleImportBackupFile(event)">
         </div>
