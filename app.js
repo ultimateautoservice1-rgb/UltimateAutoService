@@ -1,6 +1,4 @@
 // --- 1. CONFIGURATION ---
-const CORRECT_USER = 'Olmanguerra0628';
-const CORRECT_PASS = 'Olman132';
 const INVOICE_COUNTER_KEY = 'lastInvoiceNumber';
 const NOTES_STORAGE_KEY = 'ultimateAutoHauzNotes';
 const NOTES_TABLE = 'Recordatorio';
@@ -20,7 +18,7 @@ let previousViewerScreen = 'client-history-screen';
 let currentDocMode = 'invoice'; // 'invoice', 'inspection', o 'pending'
 let currentPaymentStatus = 'paid'; // 'paid' o 'pending'
 let currentSessionRole = 'admin'; // 'admin' o 'cliente'
-let currentLoggedInClientUser = null;
+let currentLoggedInUserProfile = null;
 let inactivityTimerId = null;
 
 let currentClientVehiclesMap = {};
@@ -92,7 +90,12 @@ const viewerContentArea = document.getElementById('viewer-content-area');
 function lockSessionDueToInactivity() {
     clearTimeout(inactivityTimerId);
     currentSessionRole = 'admin';
-    currentLoggedInClientUser = null;
+    currentLoggedInUserProfile = null;
+
+    if (typeof supabaseClient !== 'undefined' && supabaseClient && supabaseClient.auth) {
+        supabaseClient.auth.signOut().catch(() => {});
+    }
+
     if (appContainer) appContainer.style.display = 'none';
     const portalEl = document.getElementById('client-portal-container');
     if (portalEl) portalEl.style.display = 'none';
@@ -101,7 +104,7 @@ function lockSessionDueToInactivity() {
         const msg = document.getElementById('login-message');
         if (msg) {
             msg.style.color = '#d9534f';
-            msg.textContent = 'Sesión cerrada automáticamente tras 10 minutos de inactividad.';
+            msg.textContent = 'Sesión bloqueada automáticamente tras 10 minutos de inactividad.';
         }
     }
 }
@@ -188,7 +191,7 @@ function isInvoiceArchived(inv) {
 // --- 3. SUPABASE CLIENT & DATA OPERATIONS ---
 let cachedClients = [];
 let cachedNotes = [];
-let cachedClientUsers = [];
+let cachedProfiles = [];
 let cachedVehicleStatuses = {};
 let cachedCalendarEvents = [];
 
@@ -276,60 +279,125 @@ async function refreshNotesCache() {
     return cachedNotes;
 }
 
-// --- 3B. USUARIOS DE CLIENTES, ESTADO DE VEHÍCULOS Y CALENDARIO (SUPABASE + LOCAL FALLBACK) ---
-async function refreshClientUsersCache() {
-    let localUsers = [];
+// --- 3B. PERFILES / USUARIOS EN SUPABASE (SIN GUARDAR CONTRASEÑAS EN JS) ---
+async function refreshProfilesCache() {
+    let localProfiles = [];
     try {
         const raw = localStorage.getItem(USERS_STORAGE_KEY);
-        localUsers = raw ? JSON.parse(raw) : [];
-        if (!Array.isArray(localUsers)) localUsers = [];
+        localProfiles = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(localProfiles)) localProfiles = [];
     } catch (e) {
-        localUsers = [];
+        localProfiles = [];
     }
 
     if (typeof supabaseClient !== 'undefined' && supabaseClient) {
         try {
-            const { data, error } = await supabaseClient.from('usuarios_clientes').select('*');
-            if (!error && Array.isArray(data) && data.length > 0) {
-                cachedClientUsers = data.sort((a, b) => compareAlphaAZ(a.client_name || a.username, b.client_name || b.username));
-                localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(cachedClientUsers));
-                return cachedClientUsers;
+            const { data, error } = await supabaseClient.from('profiles').select('*');
+            if (!error && Array.isArray(data)) {
+                cachedProfiles = data.sort((a, b) => compareAlphaAZ(a.full_name || a.username || a.email, b.full_name || b.username || b.email));
+                localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(cachedProfiles));
+                return cachedProfiles;
             }
         } catch (e) {}
     }
 
-    cachedClientUsers = localUsers.sort((a, b) => compareAlphaAZ(a.client_name || a.username, b.client_name || b.username));
-    return cachedClientUsers;
+    cachedProfiles = localProfiles.sort((a, b) => compareAlphaAZ(a.full_name || a.username || a.email, b.full_name || b.username || b.email));
+    return cachedProfiles;
 }
 
-async function saveClientUserRecord(userRecord) {
-    const existing = await refreshClientUsersCache();
-    const idx = existing.findIndex(u => Number(u.client_id) === Number(userRecord.client_id) || String(u.username).toLowerCase() === String(userRecord.username).toLowerCase());
-    let updated;
-    if (idx >= 0) {
-        updated = existing.map((u, i) => i === idx ? { ...u, ...userRecord } : u);
-    } else {
-        updated = [...existing, { id: Date.now(), ...userRecord }];
+async function resolveEmailForLoginInput(identifierRaw) {
+    const cleanId = String(identifierRaw || '').trim();
+    if (!cleanId) return null;
+
+    if (cleanId.includes('@')) {
+        return cleanId;
     }
-    cachedClientUsers = updated.sort((a, b) => compareAlphaAZ(a.client_name || a.username, b.client_name || b.username));
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(cachedClientUsers));
+
+    await refreshProfilesCache();
+    const match = cachedProfiles.find(p =>
+        String(p.username || '').trim().toLowerCase() === cleanId.toLowerCase()
+    );
+    return match ? match.email : null;
+}
+
+window.saveClientProfileAssignment = async function () {
+    const selectEl = document.getElementById('user-client-select');
+    const usernameInput = document.getElementById('user-login-input');
+    const emailInput = document.getElementById('user-email-input');
+
+    const clientId = selectEl ? Number(selectEl.value) : 0;
+    const username = usernameInput ? usernameInput.value.trim() : '';
+    const email = emailInput ? emailInput.value.trim() : '';
+
+    const clients = loadClients();
+    const clientObj = clients.find(c => Number(c.id) === clientId);
+    if (!clientObj) {
+        alert('Selecciona un cliente.');
+        return;
+    }
+    if (!username || !email) {
+        alert('Ingresa el usuario y el correo registrado en Supabase Auth para este cliente.');
+        return;
+    }
+
+    const profileRow = {
+        email,
+        username,
+        full_name: clientObj.name,
+        role: 'cliente',
+        client_id: clientObj.id
+    };
 
     if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-        try {
-            await supabaseClient.from('usuarios_clientes').upsert([{
-                client_id: userRecord.client_id,
-                client_name: userRecord.client_name,
-                email: userRecord.email || '',
-                username: userRecord.username,
-                password: userRecord.password,
-                role: 'cliente'
-            }], { onConflict: 'username' });
-        } catch (e) {
-            console.warn('Tabla usuarios_clientes no creada en Supabase aún, guardado en caché local:', e.message);
+        const { error } = await supabaseClient
+            .from('profiles')
+            .upsert([profileRow], { onConflict: 'email' });
+        if (error) {
+            alert('Error guardando perfil en Supabase: ' + error.message);
+            return;
         }
     }
-}
 
+    await refreshProfilesCache();
+    if (usernameInput) usernameInput.value = '';
+    if (emailInput) emailInput.value = '';
+    alert(`Perfil de cliente vinculado: ${clientObj.name} (${username}). Recuerda crear o asignar su contraseña en Supabase → Authentication → Users.`);
+    renderUsersManagementScreen();
+};
+
+window.renderUsersManagementScreen = function () {
+    const selectEl = document.getElementById('user-client-select');
+    const listEl = document.getElementById('users-list-container');
+    const clients = loadClients();
+
+    if (selectEl) {
+        selectEl.innerHTML = '<option value="">-- Seleccionar Cliente --</option>' +
+            clients.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+    }
+
+    if (!listEl) return;
+    const users = [...cachedProfiles].sort((a, b) => compareAlphaAZ(a.full_name || a.username || a.email, b.full_name || b.username || b.email));
+
+    if (users.length === 0) {
+        listEl.innerHTML = '<p style="text-align:center; color:#777; padding:15px;">No hay usuarios registrados en profiles.</p>';
+        return;
+    }
+
+    listEl.innerHTML = users.map(u => `
+        <div class="month-group-card" style="padding:12px 14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+                <div style="font-size:14px; font-weight:bold; color:#0f172a;">👤 ${escapeHtml(u.full_name || u.username || u.email)} <span style="font-size:11px; color:#007bff;">[${escapeHtml(u.role || 'cliente')}]</span></div>
+                <div style="font-size:12px; color:#334155; margin-top:4px;">
+                    <strong>Usuario:</strong> <code>${escapeHtml(u.username || '-')}</code> •
+                    <strong>Correo Auth:</strong> <code>${escapeHtml(u.email || '-')}</code>
+                </div>
+                <div style="font-size:11px; color:#64748b; margin-top:2px;">🔒 Contraseña gestionada de forma segura en Supabase Auth (no en código).</div>
+            </div>
+        </div>
+    `).join('');
+};
+
+// --- 3C. ESTADO DE VEHÍCULOS + AVISO POR CORREO ---
 async function refreshVehicleStatusesCache() {
     let localMap = {};
     try {
@@ -390,9 +458,7 @@ window.setVehicleStageQuick = async function (plate, clientId, clientName, clien
     if (typeof supabaseClient !== 'undefined' && supabaseClient) {
         try {
             await supabaseClient.from('estados_vehiculos').upsert([record], { onConflict: 'plate_key' });
-        } catch (e) {
-            console.warn('Tabla estados_vehiculos no creada en Supabase aún:', e.message);
-        }
+        } catch (e) {}
     }
 
     sendVehicleStatusNotification(record);
@@ -434,11 +500,11 @@ window.renderVehicleStageBar = function () {
     const clientName = (customerNameInput && customerNameInput.value.trim()) || (currentClient && currentClient.name) || '';
     const clientId = currentClient ? currentClient.id : null;
 
-    const userObj = cachedClientUsers.find(u =>
-        (clientId && Number(u.client_id) === Number(clientId)) ||
-        (clientName && String(u.client_name || '').toLowerCase() === clientName.toLowerCase())
+    const profObj = cachedProfiles.find(p =>
+        (clientId && Number(p.client_id) === Number(clientId)) ||
+        (clientName && String(p.full_name || '').toLowerCase() === clientName.toLowerCase())
     );
-    const clientEmail = userObj ? (userObj.email || '') : '';
+    const clientEmail = profObj ? (profObj.email || '') : '';
 
     const stages = ['Carro en el taller', 'Carro comenzando a reparar', 'Trabajo terminado'];
 
@@ -458,7 +524,7 @@ window.renderVehicleStageBar = function () {
     `;
 };
 
-// --- 3C. CALENDARIO A PANTALLA COMPLETA CON AVISO ÚNICO ---
+// --- 3D. CALENDARIO A PANTALLA COMPLETA CON AVISO ÚNICO ---
 async function refreshCalendarCache() {
     let localEvents = [];
     try {
@@ -515,8 +581,8 @@ window.addCalendarTask = async function () {
 
     const newEv = {
         id: Date.now(),
-        date: dateStr, // YYYY-MM-DD
-        time: timeStr, // HH:MM
+        date: dateStr,
+        time: timeStr,
         title: titleStr,
         done: false
     };
@@ -609,7 +675,6 @@ function checkAndShowStartupCalendarAlert() {
 
         const diffDays = Math.round((evDateStart - todayStart) / (24 * 60 * 60 * 1000));
 
-        // 1 vez antes del día (1 día antes o dentro de las próximas 24 horas)
         if (diffDays === 1) {
             const keyBefore = `${ev.id}_before_day`;
             if (!log[keyBefore]) {
@@ -624,7 +689,6 @@ function checkAndShowStartupCalendarAlert() {
             }
         }
 
-        // 1 vez el mismo día cuando entre al programa
         if (diffDays === 0) {
             const keyOnDay = `${ev.id}_on_day`;
             if (!log[keyOnDay]) {
@@ -681,7 +745,7 @@ window.exportBackupJSON = async function () {
         lastInvoiceNumber: getInvoiceNumber(),
         clientsData: loadClients(),
         notesData: loadNotes(),
-        clientUsers: cachedClientUsers,
+        profiles: cachedProfiles,
         vehicleStatuses: cachedVehicleStatuses,
         calendarEvents: cachedCalendarEvents
     };
@@ -1491,7 +1555,6 @@ window.editSavedInvoice = function () {
     showScreen('invoice-content');
 };
 
-// MANDAR RECIBO A ARCHIVO (SOLO AL EDITAR UN RECIBO YA GUARDADO)
 window.archiveCurrentInvoice = async function () {
     if (editingInvoiceId === null || !currentClient) return;
 
@@ -1593,7 +1656,6 @@ window.restoreArchivedInvoice = async function () {
     showScreen('archive-screen');
 };
 
-// --- INSPECCIONES POR CLIENTE ---
 function getClientInspections(client) {
     if (!client) return [];
     const fromArray = Array.isArray(client.inspections) ? client.inspections : [];
@@ -2047,7 +2109,6 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null, in
     return Object.values(groups).sort((a, b) => b.sortVal - a.sortVal);
 }
 
-// PANTALLA DE ARCHIVO POR MES
 window.selectArchiveMonth = function (monthKey) {
     activeArchiveMonthKey = monthKey;
     renderArchiveScreen();
@@ -2161,7 +2222,6 @@ window.renderArchiveScreen = function () {
     container.appendChild(listCard);
 };
 
-// FUNCIONES NAVEGACIÓN MENÚ GENERAL (TRABAJOS POR MES)
 window.selectGlobalMonth = function (monthKey) {
     activeGlobalMonthKey = monthKey;
     activeGlobalMonthClientName = null;
@@ -2546,7 +2606,6 @@ window.viewSavedInvoiceFromClientMonth = function (invoiceId, clientId) {
     }
 };
 
-// ABONOS PARCIALES CON FECHA/HORA DE CADA ABONO Y DE LIQUIDACIÓN TOTAL
 window.abonarInvoiceDebt = async function (clientId, invoiceId) {
     const clients = loadClients();
     const clientIndex = clients.findIndex(c => Number(c.id) === Number(clientId));
@@ -2629,7 +2688,6 @@ function renderPaymentsHistoryHtml(inv) {
     return `<div style="margin-top:4px; font-size:11px; color:#475569; background:#f8fafc; padding:5px 8px; border-radius:4px;">${lines.join('<br>')}</div>`;
 }
 
-// DEUDAS DENTRO DEL CLIENTE: AGRUPADAS POR PLACA (A-Z) CON ABONAR Y FECHAS/HORAS
 function renderClientDebtsSection(client, invoices) {
     const container = document.getElementById('client-debts-list');
     if (!container) return;
@@ -2816,7 +2874,6 @@ window.markInvoiceAsPaid = async function (clientId, invoiceId) {
     }
 };
 
-// VISTA GENERAL DE DEUDAS: BOTONES POR DEUDOR (A-Z) -> MESES -> PLACAS (A-Z) CON ABONOS
 window.selectDebtClient = function (clientId) {
     activeDebtClientId = Number(clientId);
     activeDebtMonthKey = null;
@@ -2916,7 +2973,6 @@ window.renderDebtsScreen = function () {
         return;
     }
 
-    // Nivel 1: Botones con nombres de quienes deben (A -> Z)
     if (!activeDebtClientId) {
         const grid = document.createElement('div');
         grid.className = 'month-buttons-grid';
@@ -2941,7 +2997,6 @@ window.renderDebtsScreen = function () {
 
     const selectedDebtor = debtors.find(d => Number(d.client.id) === Number(activeDebtClientId)) || debtors[0];
 
-    // Nivel 2: Meses donde debe este cliente
     if (!activeDebtMonthKey) {
         const topBar = document.createElement('div');
         topBar.className = 'drilldown-header';
@@ -2974,7 +3029,6 @@ window.renderDebtsScreen = function () {
 
     const selectedMonth = selectedDebtor.months.find(m => m.key === activeDebtMonthKey) || selectedDebtor.months[0];
 
-    // Nivel 3: Placas en orden alfabético A -> Z + Abonar + Fechas y horas
     const topBar = document.createElement('div');
     topBar.className = 'drilldown-header';
     topBar.innerHTML = `
@@ -3212,80 +3266,10 @@ window.renderStartupNotesBanner = function () {
     `;
 };
 
-// --- 8C. PANTALLA DE USUARIOS (ADMIN) Y PORTAL DE SOLO LECTURA (CLIENTE) ---
-window.saveClientUserFromForm = async function () {
-    const selectEl = document.getElementById('user-client-select');
-    const userInput = document.getElementById('user-login-input');
-    const passInput = document.getElementById('user-pass-input');
-    const emailInput = document.getElementById('user-email-input');
-
-    const clientId = selectEl ? Number(selectEl.value) : 0;
-    const username = userInput ? userInput.value.trim() : '';
-    const password = passInput ? passInput.value.trim() : '';
-    const email = emailInput ? emailInput.value.trim() : '';
-
-    const clients = loadClients();
-    const clientObj = clients.find(c => Number(c.id) === clientId);
-    if (!clientObj) {
-        alert('Selecciona un cliente.');
-        return;
-    }
-    if (!username || !password) {
-        alert('Ingresa el usuario y la contraseña para el cliente.');
-        return;
-    }
-
-    await saveClientUserRecord({
-        client_id: clientObj.id,
-        client_name: clientObj.name,
-        email,
-        username,
-        password,
-        role: 'cliente'
-    });
-
-    if (userInput) userInput.value = '';
-    if (passInput) passInput.value = '';
-    if (emailInput) emailInput.value = '';
-    alert(`Usuario "${username}" guardado para ${clientObj.name}.`);
-    renderUsersManagementScreen();
-};
-
-window.renderUsersManagementScreen = function () {
-    const selectEl = document.getElementById('user-client-select');
-    const listEl = document.getElementById('users-list-container');
-    const clients = loadClients();
-
-    if (selectEl) {
-        selectEl.innerHTML = '<option value="">-- Seleccionar Cliente --</option>' +
-            clients.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-    }
-
-    if (!listEl) return;
-    const users = [...cachedClientUsers].sort((a, b) => compareAlphaAZ(a.client_name || a.username, b.client_name || b.username));
-
-    if (users.length === 0) {
-        listEl.innerHTML = '<p style="text-align:center; color:#777; padding:15px;">Aún no hay usuarios creados para clientes.</p>';
-        return;
-    }
-
-    listEl.innerHTML = users.map(u => `
-        <div class="month-group-card" style="padding:12px 14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <div>
-                <div style="font-size:14px; font-weight:bold; color:#0f172a;">👤 ${escapeHtml(u.client_name || 'Cliente')}</div>
-                <div style="font-size:12px; color:#334155; margin-top:4px;">
-                    <strong>Usuario:</strong> <code>${escapeHtml(u.username)}</code> •
-                    <strong>Contraseña:</strong> <code>${escapeHtml(u.password)}</code>
-                </div>
-                ${u.email ? `<div style="font-size:11px; color:#64748b; margin-top:2px;">✉️ ${escapeHtml(u.email)}</div>` : ''}
-            </div>
-        </div>
-    `).join('');
-};
-
-window.openClientReadOnlyPortal = function (clientUserRecord) {
+// --- 8C. PORTAL DE SOLO LECTURA PARA CLIENTE ---
+window.openClientReadOnlyPortal = function (profileRecord) {
     currentSessionRole = 'cliente';
-    currentLoggedInClientUser = clientUserRecord;
+    currentLoggedInUserProfile = profileRecord;
     if (loginOverlay) loginOverlay.style.display = 'none';
     if (appContainer) appContainer.style.display = 'none';
 
@@ -3303,7 +3287,10 @@ window.openClientReadOnlyPortal = function (clientUserRecord) {
 
 window.logoutClientPortal = function () {
     currentSessionRole = 'admin';
-    currentLoggedInClientUser = null;
+    currentLoggedInUserProfile = null;
+    if (typeof supabaseClient !== 'undefined' && supabaseClient && supabaseClient.auth) {
+        supabaseClient.auth.signOut().catch(() => {});
+    }
     const portalEl = document.getElementById('client-portal-container');
     if (portalEl) portalEl.style.display = 'none';
     if (loginOverlay) {
@@ -3315,12 +3302,12 @@ window.logoutClientPortal = function () {
 
 window.renderClientPortalIfActive = function () {
     const portalEl = document.getElementById('client-portal-container');
-    if (!portalEl || portalEl.style.display === 'none' || !currentLoggedInClientUser) return;
+    if (!portalEl || portalEl.style.display === 'none' || !currentLoggedInUserProfile) return;
 
     const clients = loadClients();
     const clientObj = clients.find(c =>
-        Number(c.id) === Number(currentLoggedInClientUser.client_id) ||
-        c.name.toLowerCase() === String(currentLoggedInClientUser.client_name || '').toLowerCase()
+        (currentLoggedInUserProfile.client_id && Number(c.id) === Number(currentLoggedInUserProfile.client_id)) ||
+        (currentLoggedInUserProfile.full_name && c.name.toLowerCase() === String(currentLoggedInUserProfile.full_name).toLowerCase())
     );
 
     const activeInvoices = clientObj ? (clientObj.invoices || []).filter(inv => !isInvoiceArchived(inv) && inv.docMode !== 'inspection') : [];
@@ -3341,7 +3328,7 @@ window.renderClientPortalIfActive = function () {
     portalEl.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #007bff; padding-bottom:12px; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
             <div>
-                <h2 style="margin:0; color:#0f172a;">👤 Portal del Cliente — ${escapeHtml(currentLoggedInClientUser.client_name)}</h2>
+                <h2 style="margin:0; color:#0f172a;">👤 Portal del Cliente — ${escapeHtml(currentLoggedInUserProfile.full_name || currentLoggedInUserProfile.username || '')}</h2>
                 <div style="font-size:12px; color:#64748b;">Vista de solo lectura • Sus recibos, estado del carro y deudas</div>
             </div>
             <button type="button" onclick="logoutClientPortal()" style="background:#dc3545; color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:bold;">Cerrar Sesión</button>
@@ -3643,7 +3630,7 @@ window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen
 window.goBackFromViewer = function () {
     if (previousViewerScreen === 'client-portal-view') {
         if (invoiceViewer) invoiceViewer.classList.remove('active');
-        openClientReadOnlyPortal(currentLoggedInClientUser);
+        openClientReadOnlyPortal(currentLoggedInUserProfile);
         return;
     }
     if (previousViewerScreen === 'search-invoices-screen') {
@@ -3906,48 +3893,107 @@ function initializeApp() {
     updateInvoiceDisplay();
 }
 
+// Permitir escribir usuario (ej. Olmanguerra0628) sin que type="email" obligue '@'
+const userFieldEl = document.getElementById('username');
+if (userFieldEl && userFieldEl.type === 'email') {
+    userFieldEl.type = 'text';
+}
+
 const loginForm = document.getElementById('login-form');
 if (loginForm) {
     loginForm.addEventListener('submit', async function (event) {
         event.preventDefault();
-        const user = document.getElementById('username').value.trim();
+        const identifierInput = document.getElementById('username');
+        if (identifierInput && identifierInput.type === 'email') {
+            identifierInput.type = 'text';
+        }
+        const userIdentifier = identifierInput ? identifierInput.value.trim() : '';
         const pass = document.getElementById('password').value;
         const message = document.getElementById('login-message');
 
-        try {
-            await refreshClientsCache();
-            await refreshNotesCache();
-            await refreshClientUsersCache();
-            await refreshVehicleStatusesCache();
-            await refreshCalendarCache();
-        } catch (e) {
-            console.error("Error cargando datos iniciales:", e);
-        }
-
-        if (user === CORRECT_USER && pass === CORRECT_PASS) {
-            currentSessionRole = 'admin';
-            if (loginOverlay) loginOverlay.style.display = 'none';
-            if (appContainer) appContainer.style.display = 'block';
-            initializeApp();
-            await showScreen('main-menu');
-            resetInactivityTimer();
-            checkAndShowStartupCalendarAlert();
-            return;
-        }
-
-        const matchedClientUser = cachedClientUsers.find(u =>
-            String(u.username || '').trim().toLowerCase() === user.toLowerCase() &&
-            String(u.password || '') === pass
-        );
-
-        if (matchedClientUser) {
-            openClientReadOnlyPortal(matchedClientUser);
+        if (!userIdentifier || !pass) {
+            if (message) {
+                message.style.color = '#dc3545';
+                message.textContent = 'Ingresa tu usuario o correo y contraseña.';
+            }
             return;
         }
 
         if (message) {
-            message.style.color = '#dc3545';
-            message.textContent = 'Invalid username or password.';
+            message.style.color = '#334155';
+            message.textContent = 'Verificando acceso...';
+        }
+
+        try {
+            await refreshProfilesCache();
+            const resolvedEmail = await resolveEmailForLoginInput(userIdentifier);
+
+            if (!resolvedEmail) {
+                if (message) {
+                    message.style.color = '#dc3545';
+                    message.textContent = 'Usuario no encontrado en profiles.';
+                }
+                return;
+            }
+
+            if (typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.auth) {
+                if (message) {
+                    message.style.color = '#dc3545';
+                    message.textContent = 'Supabase Auth no está inicializado.';
+                }
+                return;
+            }
+
+            const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
+                email: resolvedEmail,
+                password: pass
+            });
+
+            if (authError || !authData || !authData.user) {
+                if (message) {
+                    message.style.color = '#dc3545';
+                    message.textContent = 'Usuario o contraseña incorrectos.';
+                }
+                return;
+            }
+
+            const authUser = authData.user;
+            const matchedProfile = cachedProfiles.find(p =>
+                String(p.id || '') === String(authUser.id || '') ||
+                String(p.email || '').toLowerCase() === String(authUser.email || '').toLowerCase()
+            ) || {
+                id: authUser.id,
+                email: authUser.email,
+                username: userIdentifier,
+                full_name: authUser.email,
+                role: 'admin'
+            };
+
+            await refreshClientsCache();
+            await refreshNotesCache();
+            await refreshVehicleStatusesCache();
+            await refreshCalendarCache();
+
+            if (message) message.textContent = '';
+
+            if (String(matchedProfile.role || '').toLowerCase() === 'cliente') {
+                openClientReadOnlyPortal(matchedProfile);
+            } else {
+                currentSessionRole = 'admin';
+                currentLoggedInUserProfile = matchedProfile;
+                if (loginOverlay) loginOverlay.style.display = 'none';
+                if (appContainer) appContainer.style.display = 'block';
+                initializeApp();
+                await showScreen('main-menu');
+                resetInactivityTimer();
+                checkAndShowStartupCalendarAlert();
+            }
+        } catch (err) {
+            console.error('Error en inicio de sesión:', err);
+            if (message) {
+                message.style.color = '#dc3545';
+                message.textContent = 'Error al iniciar sesión.';
+            }
         }
     });
 }
