@@ -553,7 +553,7 @@ button {
 
 .header-right .field-row input:placeholder-shown {
     border-bottom: 1px dashed #ccc;
-    background-image: url('data:image/svg+xml;utf8,<svg xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="%23cccccc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>');
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="%23cccccc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>');
     background-repeat: no-repeat;
     background-position: right 4px center;
 }
@@ -937,7 +937,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         gap: 15px !important;
     }
 
-    .header-left, 
+    .header-left,
     .header-right {
         width: 100% !important;
         max-width: 100% !important;
@@ -979,8 +979,8 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         align-items: stretch !important;
     }
 
-    #descriptionSelector, 
-    #itemTotal, 
+    #descriptionSelector,
+    #itemTotal,
     #addItemForm button {
         width: 100% !important;
     }
@@ -1027,14 +1027,14 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         height: 100% !important;
     }
 
-    .no-print, 
+    .no-print,
     #payment-status-banner,
-    #login-overlay, 
-    .back-button, 
-    #controls, 
-    #invoice-viewer-controls, 
-    #addItemContainer, 
-    #addInspectionContainer, 
+    #login-overlay,
+    .back-button,
+    #controls,
+    #invoice-viewer-controls,
+    #addItemContainer,
+    #addInspectionContainer,
     .delete-btn,
     .inline-price-input {
         display: none !important;
