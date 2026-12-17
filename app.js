@@ -1,6 +1,7 @@
 // --- 1. CONFIGURATION ---
 const CORRECT_USER = 'Olmanguerra0628';
 const CORRECT_PASS = 'Olman132';
+const ADMIN_AUTH_EMAIL = 'ultimateautoservice1@gmail.com';
 const INVOICE_COUNTER_KEY = 'lastInvoiceNumber';
 const NOTES_STORAGE_KEY = 'ultimateAutoHauzNotes';
 const NOTES_TABLE = 'Recordatorio';
@@ -151,6 +152,37 @@ function isInvoiceArchived(inv) {
 // --- 3. SUPABASE CLIENT & DATA OPERATIONS ---
 let cachedClients = [];
 let cachedNotes = [];
+
+async function ensureSupabaseAuthSession(inputUser, inputPass) {
+    if (typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.auth) {
+        return { ok: false, reason: 'no_client' };
+    }
+
+    const { data: currentSessionData } = await supabaseClient.auth.getSession();
+    if (currentSessionData && currentSessionData.session) {
+        return { ok: true, session: currentSessionData.session };
+    }
+
+    const trimmedUser = String(inputUser || '').trim();
+    const emailToUse = trimmedUser.includes('@') ? trimmedUser : ADMIN_AUTH_EMAIL;
+    const passwordToUse = String(inputPass || '');
+
+    if (!passwordToUse) {
+        return { ok: false, reason: 'missing_pass' };
+    }
+
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email: emailToUse,
+        password: passwordToUse
+    });
+
+    if (error) {
+        console.warn('Supabase Auth signInWithPassword warning:', error.message);
+        return { ok: false, reason: error.message };
+    }
+
+    return { ok: true, session: data.session };
+}
 
 async function refreshClientsCache() {
     if (!supabaseClient) {
@@ -2867,7 +2899,11 @@ document.getElementById('login-form').addEventListener('submit', async function 
     const pass = document.getElementById('password').value;
     const message = document.getElementById('login-message');
 
-    if (user === CORRECT_USER && pass === CORRECT_PASS) {
+    const authResult = await ensureSupabaseAuthSession(user, pass);
+    const validLocalCredentials = (user === CORRECT_USER && pass === CORRECT_PASS);
+
+    if (authResult.ok || validLocalCredentials) {
+        if (message) message.textContent = '';
         try {
             await refreshClientsCache();
             await refreshNotesCache();
