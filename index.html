@@ -1,495 +1,557 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ultimate Auto Hauz - Sistema de Facturación</title>
-    <link rel="stylesheet" href="styles.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Auto Service — Facturación e Inspección</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
-    <!-- LOGIN OVERLAY CON FONDO.JPG -->
-    <div id="login-overlay" class="login-with-bg">
-        <div id="login-form-box">
-            <img src="logo.png" alt="Logo Ultimate Auto Hauz" class="taller-logo" style="margin-bottom: 12px;" onerror="this.style.display='none'">
-            <h2>ULTIMATE AUTO HAUZ</h2>
-            <form id="login-form">
-                <input type="text" id="username" placeholder="Usuario" autocomplete="username" required>
-                <input type="password" id="password" placeholder="Contraseña" autocomplete="current-password" required>
-                <button type="submit">Entrar</button>
-            </form>
-            <p id="login-message" style="color: #f87171; margin-top: 10px; font-size: 12px; min-height: 16px;"></p>
+<!-- AVISO A PANTALLA COMPLETA DE CALENDARIO (UNA VEZ ANTES Y UNA VEZ EL DÍA) -->
+<div id="calendar-alert-overlay" class="no-print" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.92); z-index:11000; justify-content:center; align-items:center; padding:20px;">
+    <div style="background:#ffffff; width:100%; max-width:560px; border-radius:12px; padding:26px; box-shadow:0 12px 35px rgba(0,0,0,0.45); border-top:6px solid #0d6efd;">
+        <div id="calendar-alert-badge" style="display:inline-block; background:#dbeafe; color:#1e40af; font-weight:bold; font-size:12px; padding:4px 10px; border-radius:999px; margin-bottom:10px;">AVISO DEL CALENDARIO</div>
+        <h2 id="calendar-alert-title" style="margin:0 0 8px 0; font-size:22px; color:#0f172a;">Recordatorio Programado</h2>
+        <p id="calendar-alert-meta" style="margin:0 0 14px 0; font-size:14px; font-weight:bold; color:#d9534f;"></p>
+        <div id="calendar-alert-body" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px; font-size:14px; color:#1e293b; margin-bottom:20px; white-space:pre-wrap;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <button type="button" onclick="openCalendarFromAlert()" style="background:#0d6efd; color:#fff; border:none; padding:10px 16px; border-radius:6px; font-weight:bold; font-size:13px;">📅 Abrir Calendario</button>
+            <button type="button" onclick="dismissCalendarAlert()" style="background:#198754; color:#fff; border:none; padding:10px 18px; border-radius:6px; font-weight:bold; font-size:13px;">✓ Entendido</button>
+        </div>
+    </div>
+</div>
+
+<!-- PANTALLA DE INICIO DE SESIÓN -->
+<div id="login-overlay" class="login-with-bg">
+    <div id="login-form-box">
+        <h2>Ultimate Auto Service</h2>
+        <p class="login-subtitle">1246 N Pulaski Rd, Chicago, IL 60651</p>
+        <form id="login-form">
+            <input type="text" id="username" placeholder="Usuario" required autocomplete="username">
+            <input type="password" id="password" placeholder="Contraseña" required autocomplete="current-password">
+            <button type="submit">Entrar</button>
+        </form>
+        <p id="login-message" style="color:#dc3545; font-size:12px; margin-top:10px;"></p>
+    </div>
+</div>
+
+<!-- CONTENEDOR PRINCIPAL DE LA APLICACIÓN -->
+<div id="app-container" class="invoice-box" style="display:none;">
+
+    <!-- BARRA SUPERIOR CON TEMPORIZADOR POR INACTIVIDAD -->
+    <div id="top-session-bar" class="no-print session-timer-bar">
+        <div>
+            <div style="font-weight:bold; color:#0f172a;">🛠️ Ultimate Auto Service</div>
+            <div style="font-size:11px; color:#64748b;">1246 N Pulaski Rd, Chicago, IL 60651</div>
+        </div>
+        <div class="timer-controls-group">
+            <span id="ten-min-timer-display" class="timer-badge" title="Cuenta regresiva cuando no hay actividad">⏱️ 10:00</span>
+            <button type="button" id="timer-toggle-btn" class="timer-btn timer-btn-start" onclick="toggleTenMinuteTimer()">Pausar</button>
+            <button type="button" class="timer-btn timer-btn-reset" onclick="resetTenMinuteTimer()">Reiniciar 10m</button>
         </div>
     </div>
 
-    <!-- CONTENEDOR PRINCIPAL DE LA APP -->
-    <div id="app-container" class="invoice-box" style="display: none;">
+    <!-- MENÚ PRINCIPAL -->
+    <div id="main-menu" class="screen">
+        <h2>Ultimate Auto Service — Panel Principal</h2>
 
-        <!-- BARRA SUPERIOR: TEMPORIZADOR DE INACTIVIDAD (10 MIN) -->
-        <div id="session-timer-bar" class="session-timer-bar no-print">
-            <div style="font-weight: bold; color: #93c5fd; font-size: 12px;">
-                🛡️ Sesión Activa — Ultimate Auto Hauz
-            </div>
-            <div class="timer-controls-group">
-                <span id="ten-minute-timer-display" class="timer-badge">⏱️ 10:00</span>
-                <button type="button" id="timer-reset-btn" class="timer-btn timer-btn-reset" onclick="resetTenMinuteTimer()">Reiniciar</button>
-                <button type="button" class="timer-btn" style="background:#7f1d1d;" onclick="logoutSystem()">Salir</button>
+        <div id="startup-notes-banner" class="startup-notes-banner" style="display:none;"></div>
+
+        <div class="menu-grid">
+            <button type="button" class="menu-button" onclick="openNewInvoiceFlow('paid')">
+                📄 Nueva Factura (Pagada)
+            </button>
+            <button type="button" class="menu-button" style="background-color:#dc3545;" onclick="openNewInvoiceFlow('pending')">
+                ⏳ Nueva Factura Pendiente
+            </button>
+            <button type="button" class="menu-button" style="background-color:#17a2b8;" onclick="startNewInspection()">
+                🔍 Nueva Inspección
+            </button>
+            <button type="button" class="menu-button" style="background-color:#28a745;" onclick="showScreen('clients-screen')">
+                👤 Clientes e Historial
+            </button>
+            <button type="button" class="menu-button" style="background-color:#6610f2;" onclick="showScreen('search-invoices-screen')">
+                🔎 Buscar Placa / Factura
+            </button>
+            <button type="button" class="menu-button" style="background-color:#fd7e14;" onclick="showScreen('debts-screen')">
+                💳 Deudas por Cobrar
+            </button>
+            <button type="button" class="menu-button" style="background-color:#0d6efd;" onclick="showScreen('monthly-summary-screen')">
+                📅 Trabajos por Mes
+            </button>
+            <button type="button" class="menu-button" style="background-color:#0f766e;" onclick="showScreen('calendar-screen')">
+                🗓️ Calendario
+            </button>
+            <button type="button" class="menu-button" style="background-color:#7c3aed;" onclick="showScreen('users-screen')">
+                👥 Usuarios
+            </button>
+            <button type="button" class="menu-button" style="background-color:#eab308; color:#000;" onclick="showScreen('notes-screen')">
+                📝 Notas y Recordatorios
+            </button>
+            <button type="button" class="menu-button" style="background-color:#6c757d;" onclick="showScreen('archive-screen')">
+                📦 Archivo de Recibos
+            </button>
+        </div>
+
+        <div style="margin-top:22px; padding-top:15px; border-top:1px solid #dee2e6; display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
+            <button type="button" onclick="exportBackupJSON()" style="background:#198754; color:#fff; border:none; padding:8px 14px; border-radius:5px; font-size:12px; font-weight:bold;">
+                ⬇️ Exportar Respaldo JSON
+            </button>
+            <button type="button" onclick="triggerImportBackupJSON()" style="background:#0d6efd; color:#fff; border:none; padding:8px 14px; border-radius:5px; font-size:12px; font-weight:bold;">
+                ⬆️ Importar Respaldo JSON
+            </button>
+            <button type="button" onclick="migrateOldIndexedDBToSupabase()" style="background:#495057; color:#fff; border:none; padding:8px 14px; border-radius:5px; font-size:12px; font-weight:bold;">
+                ☁️ Migrar IndexedDB a Supabase
+            </button>
+            <button type="button" onclick="accessAuditSystem()" style="background:#343a40; color:#fff; border:none; padding:8px 14px; border-radius:5px; font-size:12px; font-weight:bold;">
+                🔒 Auditoría
+            </button>
+            <input type="file" id="import-json-file" accept=".json,application/json" style="display:none;" onchange="handleImportBackupFile(event)">
+        </div>
+    </div>
+
+    <!-- PANTALLA DE USUARIOS (CLIENTES, USUARIO Y CONTRASEÑA) -->
+    <div id="users-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>👥 Usuarios de Clientes</h2>
+        <p style="font-size:12px; color:#64748b; margin-bottom:14px;">Consulta o edita el usuario y contraseña asignados a cada cliente registrado.</p>
+
+        <div style="margin-bottom:14px; display:flex; gap:10px;">
+            <input type="text" id="user-search-input" placeholder="Buscar cliente o usuario..." onkeyup="renderUsersScreen()" style="flex:1; padding:8px 12px; border:1px solid #cbd5e1; border-radius:5px;">
+        </div>
+
+        <div id="users-list-container"></div>
+    </div>
+
+    <!-- PANTALLA DE CALENDARIO TIPO ALMANAQUE A PANTALLA COMPLETA -->
+    <div id="calendar-screen" class="screen calendar-fullscreen-screen">
+        <div class="calendar-top-toolbar">
+            <button type="button" class="back-button" style="margin-bottom:0;" onclick="showScreen('main-menu')">← Back to Menu</button>
+            <h2 style="margin:0;">🗓️ Calendario — Ultimate Auto Service</h2>
+            <div class="calendar-nav-controls">
+                <button type="button" class="cal-nav-btn" onclick="changeCalendarMonth(-1)">◀ Mes anterior</button>
+                <strong id="calendar-month-label" style="font-size:16px; min-width:160px; text-align:center;"></strong>
+                <button type="button" class="cal-nav-btn" onclick="changeCalendarMonth(1)">Mes siguiente ▶</button>
             </div>
         </div>
 
-        <!-- 1. MENÚ PRINCIPAL -->
-        <div id="main-menu" class="screen active">
-            <h2>Menú Principal</h2>
-
-            <!-- Banner de recordatorios al entrar -->
-            <div id="startup-notes-banner" class="startup-notes-banner" style="display: none;"></div>
-
-            <div class="menu-grid">
-                <button type="button" class="menu-button" onclick="openNewInvoiceFlow('paid')">
-                    📄 Nueva Factura (Pagada)
-                </button>
-                <button type="button" class="menu-button" onclick="openNewInvoiceFlow('pending')">
-                    ⏳ Nueva Factura (Pendiente)
-                </button>
-                <button type="button" class="menu-button" onclick="openInspectionClientSelection()">
-                    🔍 Nueva Inspección
-                </button>
-                <button type="button" class="menu-button" onclick="showScreen('clients-screen')">
-                    👥 Clientes e Historial
-                </button>
-                <button type="button" class="menu-button" onclick="showScreen('search-invoices-screen')">
-                    🔎 Buscar Factura / Placa
-                </button>
-                <button type="button" class="menu-button" onclick="showScreen('debts-screen')">
-                    💰 Deudas Pendientes
-                </button>
-                <button type="button" class="menu-button" onclick="showScreen('monthly-summary-screen')">
-                    📅 Trabajos por Mes
-                </button>
-                <button type="button" class="menu-button" onclick="showScreen('notes-screen')">
-                    📌 Notas y Recordatorios
-                </button>
-                <button type="button" class="menu-button" onclick="showScreen('calendar-screen')">
-                    🗓️ Calendario / Citas
-                </button>
-                <button type="button" class="menu-button" onclick="showScreen('archive-screen')">
-                    📦 Archivo
-                </button>
-                <button type="button" class="menu-button" onclick="showScreen('users-screen')">
-                    👤 Usuarios
-                </button>
-                <button type="button" class="menu-button" onclick="accessAuditSystem()">
-                    🔒 Auditoría Interna
-                </button>
-            </div>
-
-            <!-- Respaldo JSON y acceso rápido -->
-            <div class="no-print" style="margin-top: 22px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;">
-                <button type="button" class="back-button" style="margin:0;" onclick="exportBackupJSON()">⬇️ Descargar Respaldo JSON</button>
-                <button type="button" class="back-button" style="margin:0;" onclick="document.getElementById('import-json-input').click()">⬆️ Restaurar Respaldo JSON</button>
-                <input type="file" id="import-json-input" accept=".json" style="display:none;" onchange="importBackupJSON(event)">
-                <button type="button" class="back-button" style="margin:0;" onclick="accessAuditSystem()">🔒</button>
-            </div>
+        <div class="calendar-event-creator">
+            <input type="date" id="cal-event-date" class="cal-input">
+            <input type="time" id="cal-event-time" class="cal-input" value="09:00">
+            <input type="text" id="cal-event-title" class="cal-input" style="flex:2;" placeholder="¿Qué hay que hacer ese día? (Ej. Revisión frenos / Entrega carro)...">
+            <button type="button" onclick="addCalendarEvent()" style="background:#198754; color:#fff; border:none; padding:9px 16px; border-radius:6px; font-weight:bold;">+ Marcar Día</button>
         </div>
 
-        <!-- 2. PANTALLA DE CLIENTES -->
-        <div id="clients-screen" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-bottom: 12px;">👥 Gestión de Clientes</h2>
+        <div class="calendar-weekdays-grid">
+            <div>Lun</div>
+            <div>Mar</div>
+            <div>Mié</div>
+            <div>Jue</div>
+            <div>Vie</div>
+            <div>Sáb</div>
+            <div>Dom</div>
+        </div>
+        <div id="calendar-almanac-grid" class="calendar-almanac-grid"></div>
 
-            <div id="client-controls">
-                <input type="text" id="client-search" placeholder="Buscar cliente por nombre o teléfono..." oninput="searchClients()">
-                <button type="button" id="add-client-btn" onclick="addNewClient()">+ Nuevo Cliente</button>
-            </div>
+        <div id="calendar-selected-day-panel" class="calendar-day-detail"></div>
+    </div>
 
-            <div id="client-list" class="client-list"></div>
+    <!-- PANTALLA SECRETA: DEUDAS PERSONALES Y AUDITORÍA -->
+    <div id="personal-debts-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>🔒 Registros de Auditoría y Control Interno</h2>
+
+        <div class="note-form-box">
+            <input type="text" id="pdebt-title" placeholder="Concepto o nombre..." style="width:100%; padding:8px 10px; margin-bottom:8px; border:1px solid #ccc; border-radius:4px;">
+            <input type="number" id="pdebt-amount" placeholder="Monto ($)" step="0.01" style="width:100%; padding:8px 10px; margin-bottom:8px; border:1px solid #ccc; border-radius:4px;">
+            <textarea id="pdebt-text" rows="2" placeholder="Detalles o notas opcionales..." style="width:100%; padding:8px 10px; margin-bottom:10px; border:1px solid #ccc; border-radius:4px; font-family:Arial,sans-serif;"></textarea>
+            <button type="button" onclick="addPersonalDebt()" style="background:#28a745; color:#fff; border:none; padding:8px 16px; border-radius:4px; font-weight:bold;">
+                + Agregar Registro Privado
+            </button>
         </div>
 
-        <!-- 3. SELECCIONAR CLIENTE PARA NUEVA FACTURA -->
-        <div id="select-client-invoice" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 id="select-client-title" style="margin-bottom: 12px;">📄 Start New Invoice - Select Client</h2>
+        <div id="personal-debts-total" style="font-weight:bold; font-size:16px; color:#dc3545; margin-bottom:14px;">Total pendiente: $0.00</div>
+        <div id="personal-debts-list"></div>
+    </div>
 
-            <div id="select-client-controls">
-                <input type="text" id="invoice-client-search" placeholder="Buscar cliente..." oninput="searchClientsForInvoice()">
-                <button type="button" id="add-client-btn" onclick="addNewClient()">+ Nuevo Cliente</button>
-            </div>
+    <!-- PANTALLA DE DEUDAS Y TRABAJOS PENDIENTES -->
+    <div id="debts-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>💳 Deudas y Trabajos Pendientes por Cobrar</h2>
+        <div id="debts-global-summary" class="debt-summary-banner"></div>
+        <div id="debts-list-container"></div>
+    </div>
 
-            <div id="invoice-client-list" class="client-list"></div>
+    <!-- PANTALLA DE ARCHIVO POR MES -->
+    <div id="archive-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>📦 Archivo de Recibos (Duplicados / Erróneos)</h2>
+        <p style="font-size:12px; color:#666; margin-bottom:12px;">Recibos enviados a archivo agrupados por mes. No suman dinero, no aparecen como deuda y no alteran los folios.</p>
+        <div id="archive-monthly-list"></div>
+    </div>
+
+    <!-- PANTALLA DE TRABAJOS POR MES (GENERAL) -->
+    <div id="monthly-summary-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>📅 Trabajos Realizados por Mes</h2>
+        <div id="global-monthly-list"></div>
+    </div>
+
+    <!-- PANTALLA DE NOTAS / RECORDATORIOS -->
+    <div id="notes-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>📝 Notas y Recordatorios — Ultimate Auto Service</h2>
+
+        <div class="note-form-box">
+            <input type="text" id="note-title-input" placeholder="Título o asunto (Ej. Pedir balatas para Camry)..." style="width:100%; padding:8px 10px; margin-bottom:8px; border:1px solid #ccc; border-radius:4px;">
+            <textarea id="note-text-input" rows="2" placeholder="Escribe lo que no debes olvidar..." style="width:100%; padding:8px 10px; margin-bottom:10px; border:1px solid #ccc; border-radius:4px; font-family:Arial,sans-serif;"></textarea>
+            <button type="button" onclick="addNoteReminder()" style="background:#28a745; color:#fff; border:none; padding:8px 16px; border-radius:4px; font-weight:bold;">
+                + Guardar Nota
+            </button>
         </div>
 
-        <!-- 4. SELECCIONAR CLIENTE PARA INSPECCIÓN -->
-        <div id="select-client-inspection" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-bottom: 12px;">🔍 Nueva Inspección - Seleccionar Cliente</h2>
+        <div id="notes-list"></div>
+    </div>
 
-            <div id="select-client-controls">
-                <input type="text" id="inspection-client-search" placeholder="Buscar cliente..." oninput="searchClientsForInspection()">
-                <button type="button" class="btn-no-client-insp" onclick="startNewInspection(null)">Continuar Sin Cliente</button>
-            </div>
+    <!-- PANTALLA DE BÚSQUEDA GLOBAL -->
+    <div id="search-invoices-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>🔍 Búsqueda de Mantenimientos y Facturas</h2>
 
-            <div id="inspection-client-list" class="client-list"></div>
+        <div class="search-type-toggles">
+            <label><input type="radio" name="searchType" value="plate" checked onchange="updateSearchUI()"> Buscar por Placa (Vehículo)</label>
+            <label><input type="radio" name="searchType" value="invoice" onchange="updateSearchUI()"> Buscar por No. de Factura</label>
         </div>
 
-        <!-- 5. BÚSQUEDA GLOBAL (FACTURA O PLACA) -->
-        <div id="search-invoices-screen" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-bottom: 12px;">🔎 Buscar Factura o Vehículo</h2>
+        <div id="search-controls">
+            <input type="text" id="global-invoice-search" placeholder="Ingrese No. de Placa (Ej. XYZ 123)..." onkeyup="performGlobalSearch()">
+        </div>
+        <div class="client-list" id="global-search-results">
+            <p style="text-align: center; color: #777; margin-top: 15px;">Ingrese un dato para buscar.</p>
+        </div>
+    </div>
 
-            <div class="search-type-toggles">
-                <label style="cursor: pointer;">
-                    <input type="radio" name="searchType" value="plate" checked onchange="updateSearchUI()"> Por Placa
-                </label>
-                <label style="cursor: pointer;">
-                    <input type="radio" name="searchType" value="invoice" onchange="updateSearchUI()"> Por No. de Factura
-                </label>
-            </div>
-
-            <div id="search-controls">
-                <input type="text" id="global-invoice-search" placeholder="Ingrese No. de Placa (Ej. XYZ 123)..." oninput="performGlobalSearch()">
-            </div>
-
-            <div id="global-search-results" class="client-list">
-                <p style="text-align: center; color: #94a3b8; margin-top: 15px;">Ingrese un dato para buscar.</p>
-            </div>
+    <!-- PANTALLA HISTORIAL DEL VEHÍCULO -->
+    <div id="vehicle-history-screen" class="screen">
+        <div class="no-print" style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
+            <button type="button" class="back-button" style="margin-bottom: 0;" id="vehicle-history-back-btn" onclick="goBackFromVehicleHistory()">← Volver</button>
+            <button type="button" style="background-color: #28a745; color: white; padding: 8px 14px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 12px;" onclick="window.print()">🖨️ Imprimir Historial</button>
         </div>
 
-        <!-- 6. HISTORIAL DEL CLIENTE (CON SUBPESTAÑAS) -->
-        <div id="client-history-screen" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('clients-screen')">← Volver a Clientes</button>
-            <h2 id="history-client-name">Registros de:</h2>
-
-            <div class="client-subtabs">
-                <button type="button" id="tab-client-vehicles" class="subtab-btn active-tab" onclick="switchClientHistoryTab('vehicles')">🚗 Vehículos</button>
-                <button type="button" id="tab-client-inspections" class="subtab-btn" onclick="switchClientHistoryTab('inspections')">🔍 Inspecciones</button>
-                <button type="button" id="tab-client-monthly" class="subtab-btn" onclick="switchClientHistoryTab('monthly')">📅 Por Mes</button>
-                <button type="button" id="tab-client-debts" class="subtab-btn" onclick="switchClientHistoryTab('debts')">💰 Deudas</button>
+        <div id="vehicle-history-print-area" style="background: white; padding: 15px; border-radius: 8px; border: 1px solid #ddd; position: relative; z-index: 1;">
+            <div style="text-align: center; margin-bottom: 15px; border-bottom: 2px solid #000; padding-bottom: 8px;">
+                <h1 style="color: #000; margin: 0; font-size: 20px;">HISTORIAL DE MANTENIMIENTO</h1>
+                <p style="margin: 4px 0 0 0; color: #444; font-weight: bold; font-size: 11px;">Ultimate Auto Service • 1246 N Pulaski Rd, Chicago, IL 60651 | (773) 537-5917</p>
             </div>
 
-            <div id="client-vehicles-panel">
-                <div id="history-list" class="client-list"></div>
-            </div>
-
-            <div id="client-inspections-panel" style="display: none;">
-                <div id="client-inspections-list"></div>
-            </div>
-
-            <div id="client-monthly-panel" style="display: none;">
-                <div id="client-monthly-list"></div>
-            </div>
-
-            <div id="client-debts-panel" style="display: none;">
-                <div id="client-debts-list"></div>
-            </div>
-        </div>
-
-        <!-- 7. HISTORIAL POR VEHÍCULO / PLACA -->
-        <div id="vehicle-history-screen" class="screen">
-            <button type="button" class="back-button" onclick="goBackFromVehicleHistory()">← Regresar</button>
-            <h2 style="margin-bottom: 12px;">🚗 Historial del Vehículo</h2>
-
-            <div class="note-form-box" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
-                <div><strong>Placa:</strong> <span id="vh-plate" style="color:#f87171;"></span></div>
-                <div><strong>Vehículo:</strong> <span id="vh-car"></span></div>
-                <div><strong>VIN:</strong> <span id="vh-vin"></span></div>
-                <div><strong>Cliente:</strong> <span id="vh-client"></span></div>
-                <div><strong>Teléfono:</strong> <span id="vh-phone"></span></div>
-            </div>
-
-            <div style="overflow-x: auto;">
-                <table id="vh-table" style="width:100%; border-collapse: collapse; margin-top: 8px; background: #080c16; border: 1px solid #1b2842;">
-                    <thead>
-                        <tr style="background:#0e1a30; color:#93c5fd;">
-                            <th style="padding: 8px; border: 1px solid #1b2842;">Fecha</th>
-                            <th style="padding: 8px; border: 1px solid #1b2842;">Folio / Estado</th>
-                            <th style="padding: 8px; border: 1px solid #1b2842;">Trabajos</th>
-                            <th style="padding: 8px; border: 1px solid #1b2842; text-align:right;">Total</th>
-                            <th class="no-print" style="padding: 8px; border: 1px solid #1b2842; text-align:center;">Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- 8. DEUDAS PENDIENTES -->
-        <div id="debts-screen" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-bottom: 12px;">💰 Deudas Pendientes</h2>
-            <div id="debts-global-summary" class="debt-summary-banner"></div>
-            <div id="debts-list-container"></div>
-        </div>
-
-        <!-- 9. TRABAJOS POR MES (GLOBAL) -->
-        <div id="monthly-summary-screen" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-bottom: 12px;">📅 Trabajos por Mes</h2>
-            <div id="global-monthly-list"></div>
-        </div>
-
-        <!-- 10. ARCHIVO POR MES -->
-        <div id="archive-screen" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-bottom: 12px;">📦 Archivo de Recibos</h2>
-            <p style="color:#94a3b8; font-size:12px; margin-bottom:12px;">Los recibos archivados no suman dinero, no aparecen en Deudas ni alteran los folios consecutivos.</p>
-            <div id="archive-monthly-list"></div>
-        </div>
-
-        <!-- 11. NOTAS Y RECORDATORIOS -->
-        <div id="notes-screen" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-bottom: 12px;">📌 Notas y Recordatorios</h2>
-
-            <div class="note-form-box">
-                <input type="text" id="note-title-input" class="cal-input" placeholder="Título del recordatorio..." style="width:100%; margin-bottom:8px;">
-                <textarea id="note-text-input" class="cal-input" placeholder="Detalles de la nota..." style="width:100%; min-height:60px; margin-bottom:10px; resize:vertical;"></textarea>
-                <button type="button" onclick="addNoteReminder()" style="background:#1d4ed8; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:bold;">+ Guardar Nota</button>
-            </div>
-
-            <div id="notes-list"></div>
-        </div>
-
-        <!-- 12. CALENDARIO TIPO ALMANAQUE -->
-        <div id="calendar-screen" class="screen calendar-fullscreen-screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-
-            <div class="calendar-top-toolbar">
-                <h2 style="margin:0;">🗓️ Calendario y Citas</h2>
-                <div class="calendar-nav-controls">
-                    <button type="button" class="cal-nav-btn" onclick="changeCalendarMonth(-1)">◀ Anterior</button>
-                    <strong id="cal-month-label" style="min-width:140px; text-align:center; color:#93c5fd;"></strong>
-                    <button type="button" class="cal-nav-btn" onclick="changeCalendarMonth(1)">Siguiente ▶</button>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; background: #f9f9f9; padding: 12px; border-radius: 5px; border: 1px solid #eee;">
+                <div>
+                    <h3 style="margin-top: 0; color: #333; border-bottom: 1px solid #ccc; padding-bottom: 4px; font-size: 12px;">Detalles del Vehículo</h3>
+                    <p style="margin: 4px 0;"><strong>Placa:</strong> <span id="vh-plate" style="color: #d9534f; font-weight: bold;"></span></p>
+                    <p style="margin: 4px 0;"><strong>Vehículo:</strong> <span id="vh-car"></span></p>
+                    <p style="margin: 4px 0;"><strong>VIN:</strong> <span id="vh-vin"></span></p>
+                </div>
+                <div>
+                    <h3 style="margin-top: 0; color: #333; border-bottom: 1px solid #ccc; padding-bottom: 4px; font-size: 12px;">Información del Cliente</h3>
+                    <p style="margin: 4px 0;"><strong>Nombre:</strong> <span id="vh-client"></span></p>
+                    <p style="margin: 4px 0;"><strong>Teléfono:</strong> <span id="vh-phone"></span></p>
                 </div>
             </div>
 
-            <div class="calendar-event-creator">
-                <input type="date" id="cal-event-date" class="cal-input">
-                <input type="text" id="cal-event-title" class="cal-input" placeholder="Cita / Recordatorio..." style="flex:1; min-width:180px;">
-                <input type="text" id="cal-event-notes" class="cal-input" placeholder="Notas opcionales..." style="flex:1; min-width:160px;">
-                <button type="button" onclick="addCalendarEvent()" style="background:#15803d; color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:bold;">+ Agregar</button>
-            </div>
+            <table style="width: 100%; border-collapse: collapse; margin-top: 10px;" id="vh-table">
+                <thead>
+                    <tr style="background-color: #e9ecef;">
+                        <th style="padding: 8px; border: 1px solid #ccc; text-align: left; width: 20%;">Fecha</th>
+                        <th style="padding: 8px; border: 1px solid #ccc; text-align: left; width: 15%;">Factura</th>
+                        <th style="padding: 8px; border: 1px solid #ccc; text-align: left; width: 50%;">Work / Part Description</th>
+                        <th style="padding: 8px; border: 1px solid #ccc; text-align: right; width: 15%;">Total</th>
+                        <th class="no-print" style="padding: 8px; border: 1px solid #ccc; text-align: center; width: 10%;">Acción</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
 
-            <div class="calendar-weekdays-grid">
-                <div>Dom</div><div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div>
-            </div>
-            <div id="calendar-almanac-grid" class="calendar-almanac-grid"></div>
+    <!-- PANTALLA DE CLIENTES -->
+    <div id="clients-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>👤 Client Management</h2>
 
-            <div id="calendar-day-detail" class="calendar-day-detail" style="display: none;"></div>
+        <div id="client-controls">
+            <input type="text" id="client-search" placeholder="Search client by name or phone..." onkeyup="searchClients()">
+            <button type="button" id="add-client-btn" onclick="addNewClient()">+ Add New Client</button>
         </div>
 
-        <!-- 13. USUARIOS -->
-        <div id="users-screen" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-bottom: 12px;">👤 Gestión de Usuarios</h2>
-            <div id="client-controls">
-                <input type="text" id="user-search-input" placeholder="Buscar usuario..." oninput="renderUsersScreen()">
-            </div>
-            <div id="users-list-container"></div>
+        <div class="client-list" id="client-list"></div>
+    </div>
+
+    <!-- PANTALLA SELECCIONAR CLIENTE PARA NUEVA FACTURA -->
+    <div id="select-client-invoice" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2 id="select-client-title">📄 Start New Invoice - Select Client</h2>
+
+        <div id="select-client-controls">
+            <input type="text" id="invoice-client-search" placeholder="Search client for billing..." onkeyup="searchClientsForInvoice()">
         </div>
 
-        <!-- 14. AUDITORÍA INTERNA (CLAVE 3030) -->
-        <div id="personal-debts-screen" class="screen">
-            <button type="button" class="back-button" onclick="showScreen('main-menu')">← Volver al Menú</button>
-            <h2 style="margin-bottom: 8px;">🔒 Auditoría Interna</h2>
-            <p id="personal-debts-total" style="color:#f87171; font-weight:bold; margin-bottom:12px;">Total pendiente: $0.00</p>
+        <div class="client-list" id="invoice-client-list"></div>
+    </div>
 
-            <div class="note-form-box">
-                <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
-                    <input type="text" id="pdebt-title" class="cal-input" placeholder="Concepto..." style="flex:2; min-width:160px;">
-                    <input type="number" id="pdebt-amount" class="cal-input" placeholder="Monto ($)" step="0.01" min="0" style="flex:1; min-width:110px;">
-                </div>
-                <textarea id="pdebt-text" class="cal-input" placeholder="Detalles adicionales..." style="width:100%; min-height:50px; margin-bottom:10px; resize:vertical;"></textarea>
-                <button type="button" onclick="addPersonalDebt()" style="background:#1d4ed8; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:bold;">+ Agregar Registro</button>
-            </div>
+    <!-- PANTALLA HISTORIAL DEL CLIENTE -->
+    <div id="client-history-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('clients-screen')">← Back to Clients</button>
+        <h2 id="history-client-name"></h2>
 
-            <div id="personal-debts-list"></div>
+        <div class="client-subtabs">
+            <button type="button" id="tab-client-vehicles" class="subtab-btn active-tab" onclick="switchClientHistoryTab('vehicles')">🚗 Vehículos</button>
+            <button type="button" id="tab-client-inspections" class="subtab-btn" onclick="switchClientHistoryTab('inspections')">🔍 Inspecciones</button>
+            <button type="button" id="tab-client-monthly" class="subtab-btn" onclick="switchClientHistoryTab('monthly')">📅 Trabajos por Mes</button>
+            <button type="button" id="tab-client-debts" class="subtab-btn" onclick="switchClientHistoryTab('debts')">💳 Deudas / Pendientes</button>
         </div>
 
-        <!-- 15. PANTALLA DE CREACIÓN / EDICIÓN DE FACTURA E INSPECCIÓN -->
-        <div id="invoice-content" class="screen">
-            <div id="controls" class="no-print">
-                <button type="button" class="back-button" style="margin:0; margin-right:auto;" onclick="cancelInvoice()">← Cancelar</button>
-                <button type="button" id="archive-invoice-btn" style="background-color:#475569; display:none;" onclick="archiveCurrentInvoice()">📦 Enviar a Archivo</button>
-                <button type="button" id="save-only-invoice-btn" onclick="saveInvoice(false)">💾 Guardar</button>
-                <button type="button" id="save-invoice-btn" onclick="saveInvoice(true)">🖨️ Guardar e Imprimir</button>
-            </div>
+        <div id="client-vehicles-panel">
+            <p>Vehículos registrados (Click para ver historial de trabajos):</p>
+            <div id="history-list"></div>
+        </div>
 
-            <!-- BANNER DE ESTADO PAGADA / PENDIENTE -->
-            <div id="payment-status-banner" class="no-print" style="padding:12px 16px; border-radius:6px; margin-bottom:15px; font-size:13px; text-align:center;"></div>
+        <div id="client-inspections-panel" style="display:none;">
+            <p>Inspecciones registradas para este cliente:</p>
+            <div id="client-inspections-list"></div>
+        </div>
 
-            <!-- PLANTILLA PRINCIPAL DE FACTURA / INSPECCIÓN -->
-            <div id="invoice-template" class="main-content">
-                <div class="compact-header">
-                    <div class="header-left">
-                        <img src="logo.png" alt="Logo" class="taller-logo" onerror="this.style.display='none'">
-                        <div class="taller-info">
-                            <h2>ULTIMATE AUTO HAUZ</h2>
-                            <p>1246 W 47th St, Chicago, IL</p>
-                            <p>Tel: (773) 537-5917</p>
-                            <div id="doc-folio-meta">
-                                <span id="invoiceNumberDisplay">INV-0001</span>
-                                <span>•</span>
-                                <input type="text" id="currentDateInput" class="editable-date-input" placeholder="MM/DD/YYYY HH:MM AM/PM">
-                            </div>
-                        </div>
-                    </div>
+        <div id="client-monthly-panel" style="display:none;">
+            <p>Trabajos realizados con este cliente agrupados por mes:</p>
+            <div id="client-monthly-list"></div>
+        </div>
 
-                    <div class="header-right">
-                        <div class="field-row">
-                            <label for="customer-name">Cliente:</label>
-                            <input type="text" id="customer-name" placeholder="Nombre del cliente">
-                        </div>
-                        <div class="field-row">
-                            <label for="customer-phone">Teléfono:</label>
-                            <input type="text" id="customer-phone" placeholder="Solo números">
-                        </div>
-                        <div class="field-row">
-                            <label for="customer-license">Licencia:</label>
-                            <input type="text" id="customer-license" placeholder="Opcional">
-                        </div>
-                        <div class="field-row">
-                            <label for="car-plate">Placa:</label>
-                            <input type="text" id="car-plate" list="plate-suggestions" placeholder="Ej. ABC 1234">
-                            <datalist id="plate-suggestions"></datalist>
-                        </div>
-                        <div class="field-row">
-                            <label for="car-year">Año:</label>
-                            <input type="text" id="car-year" placeholder="Ej. 2018">
-                        </div>
-                        <div class="field-row">
-                            <label for="car-make">Marca:</label>
-                            <input type="text" id="car-make" placeholder="Ej. Toyota">
-                        </div>
-                        <div class="field-row">
-                            <label for="car-model">Modelo:</label>
-                            <input type="text" id="car-model" placeholder="Ej. Camry">
-                        </div>
-                        <div class="field-row">
-                            <label for="car-mileage">Millaje:</label>
-                            <input type="text" id="car-mileage" placeholder="Ej. 120,000">
-                        </div>
-                        <div class="field-row">
-                            <label for="car-vin">VIN:</label>
-                            <input type="text" id="car-vin" placeholder="Número de serie">
-                        </div>
+        <div id="client-debts-panel" style="display:none;">
+            <p>Facturas y trabajos pendientes de pago de este cliente:</p>
+            <div id="client-debts-list"></div>
+        </div>
+    </div>
+
+    <!-- PANTALLA PRINCIPAL DE FACTURA / INSPECCIÓN (DISEÑO INTACTO) -->
+    <div id="invoice-content" class="screen">
+        <button type="button" class="back-button" onclick="cancelInvoice()">← Cancel & Back</button>
+
+        <div id="payment-status-banner" style="display:none; padding:10px 14px; border-radius:6px; margin-bottom:12px; font-size:12px;"></div>
+
+        <div id="controls">
+            <button type="button" id="archive-invoice-btn" onclick="archiveCurrentInvoice()" style="display:none; background-color:#6c757d;">📦 Mandar a Archivo</button>
+            <button type="button" id="save-only-invoice-btn" onclick="saveInvoice(false)">💾 Guardar sin imprimir</button>
+            <button type="button" id="save-invoice-btn" onclick="saveInvoice(true)">💾 Guardar e Imprimir</button>
+        </div>
+
+        <div id="invoice-template">
+            <datalist id="plate-suggestions"></datalist>
+
+            <!-- ENCABEZADO COMPACTO -->
+            <div class="compact-header">
+                <div class="header-left">
+                    <img src="LOGOTIPO.png" alt="Logo" class="taller-logo" onerror="this.style.display='none'">
+                    <div class="taller-info">
+                        <h2>Ultimate Auto Service</h2>
+                        <p>1246 N Pulaski Rd, Chicago, IL 60651</p>
+                        <p>PHONE: (773) 537-5917</p>
+                        <p>LICENCE NO: **2463157**</p>
+                        <p id="doc-folio-meta">
+                            <span>FOLIO: <span id="invoiceNumberDisplay"></span></span>
+                            <span>| DATE:</span>
+                            <input type="text" id="currentDateInput" class="editable-date-input" title="Edita fecha y hora (MM/DD/YYYY, HH:MM:SS AM/PM)">
+                        </p>
                     </div>
                 </div>
 
-                <!-- AGREGAR ÍTEM (MODO FACTURA) -->
-                <div id="addItemContainer" class="no-print">
+                <div class="header-right">
+                    <div class="field-row">
+                        <label for="car-plate">LICENCE PLATE:</label>
+                        <input type="text" id="car-plate" placeholder="" list="plate-suggestions" title="Escribe para ver vehículos guardados">
+                    </div>
+                    <div class="field-row">
+                        <label for="car-year">YEAR:</label>
+                        <input type="text" id="car-year" placeholder="">
+                    </div>
+                    <div class="field-row">
+                        <label for="car-make">MAKE:</label>
+                        <input type="text" id="car-make" placeholder="">
+                    </div>
+                    <div class="field-row">
+                        <label for="car-model">MODEL:</label>
+                        <input type="text" id="car-model" placeholder="">
+                    </div>
+                    <div class="field-row">
+                        <label for="car-mileage">MILEAGE:</label>
+                        <input type="text" id="car-mileage" placeholder="">
+                    </div>
+                    <div class="field-row">
+                        <label for="car-vin">VIN NUMBER:</label>
+                        <input type="text" id="car-vin" placeholder="">
+                    </div>
+                    <div class="field-row">
+                        <label for="customer-name">CUSTOMER NAME:</label>
+                        <input type="text" id="customer-name" placeholder="">
+                    </div>
+                    <div class="field-row">
+                        <label for="customer-phone">PHONE:</label>
+                        <input type="tel" id="customer-phone" inputmode="numeric" pattern="[0-9]*" placeholder="Only numbers">
+                    </div>
+                    <div class="field-row mode-invoice-only">
+                        <label for="customer-license">DRIVER LICENCE:</label>
+                        <input type="text" id="customer-license" placeholder="">
+                    </div>
+                </div>
+            </div>
+
+            <div class="main-content">
+                <!-- FORMULARIO FACTURA -->
+                <div id="addItemContainer" class="mode-invoice-only">
                     <form id="addItemForm">
-                        <select id="descriptionSelector">
-                            <option value="">-- Select Job / Service --</option>
-                        </select>
-                        <input type="number" id="itemTotal" step="0.01" min="0" placeholder="Costo ($)">
+                        <select id="descriptionSelector" title="Select Labor Work Done"></select>
+                        <input type="number" id="itemTotal" placeholder="Total Cost ($)" min="0.00" step="0.01" title="Total Cost">
                         <label class="tax-checkbox-label">
-                            <input type="checkbox" id="isTaxableCheck"> Tax
+                            <input type="checkbox" id="isTaxableCheck"> Incluir Tax
                         </label>
-                        <button type="submit">+ Agregar</button>
+                        <button type="submit">Add Work</button>
                     </form>
-                    <textarea id="customDescription" placeholder="Escribe la descripción personalizada..."></textarea>
+                    <textarea id="customDescription" rows="1" placeholder="Describe work and details (e.g. customer brought part). Enter -> price, Shift+Enter -> detail..."></textarea>
                 </div>
 
-                <!-- AGREGAR ÍTEM (MODO INSPECCIÓN) -->
-                <div id="addInspectionContainer" class="no-print mode-inspection-only" style="display:none;">
+                <!-- FORMULARIO INSPECCIÓN -->
+                <div id="addInspectionContainer" class="mode-inspection-only" style="display:none;">
                     <div class="inspection-form-grid">
-                        <input type="text" id="inspectionDescInput" placeholder="Describe el hallazgo o punto de inspección...">
-                        <button type="button" id="addInspectionBtn" onclick="addInspectionRow()">+ Agregar Punto</button>
+                        <input type="text" id="inspectionDescInput" placeholder="Write inspection description and press Enter...">
+                        <button type="button" id="addInspectionBtn" onclick="addInspectionRow()">+ Añadir Descripción</button>
                     </div>
                 </div>
 
-                <!-- TABLA DE TRABAJOS / INSPECCIÓN -->
+                <!-- TABLA UNIFICADA -->
                 <table id="itemsTable">
                     <thead>
                         <tr>
-                            <th style="width: 6%;">#</th>
-                            <th id="descHeaderCol" style="width: 70%;">Descripción</th>
-                            <th class="mode-invoice-only text-right" style="width: 16%;">Costo</th>
-                            <th class="no-print" style="width: 8%;">X</th>
+                            <th style="width: 5%;">#</th>
+                            <th id="descHeaderCol" style="width: 70%;">Work / Part Description</th>
+                            <th class="text-right mode-invoice-only" style="width: 20%;">Total Cost</th>
+                            <th class="no-print" style="width: 5%;"></th>
                         </tr>
                     </thead>
                     <tbody></tbody>
                 </table>
 
-                <!-- TOTALES (SOLO FACTURA) -->
+                <!-- TOTALES -->
                 <div class="totals-box mode-invoice-only">
                     <table>
                         <tr>
-                            <td>Subtotal:</td>
-                            <td id="subtotal" class="text-right">$0.00</td>
+                            <td>SUBTOTAL:</td>
+                            <td class="text-right" id="subtotal">$0.00</td>
                         </tr>
-                        <tr>
-                            <td>Tax:</td>
-                            <td id="tax" class="text-right">$0.00</td>
+                        <tr class="tax-row">
+                            <td>TAX (10.25%):</td>
+                            <td class="text-right" id="tax">$0.00</td>
                         </tr>
                         <tr class="total-row">
-                            <td>TOTAL:</td>
-                            <td id="total" class="text-right">$0.00</td>
+                            <td>TOTAL DUE:</td>
+                            <td class="text-right" id="total">$0.00</td>
                         </tr>
                     </table>
                 </div>
+                <div style="clear: both;"></div>
+            </div>
 
-                <!-- PIE DE PÁGINA: GARANTÍA Y FIRMA -->
-                <div class="invoice-footer-container clearfix">
+            <!-- PIE DE PÁGINA -->
+            <div class="invoice-footer-container mode-invoice-only">
+                <div class="clearfix">
                     <div class="warranty-section">
+                        <p><strong>All repair work and all parts used are:</strong></p>
                         <div>
-                            <strong>WARRANTY INFORMATION:</strong><br>
-                            <label style="display:inline-block; margin-top:6px; margin-right:12px;">
-                                <input type="checkbox" id="warranty-warranted"> Warranted
+                            <label>
+                                <input type="checkbox" name="warranty" value="Warranted" id="warranty-warranted"> **Warranted**
                             </label>
-                            <label style="display:inline-block; margin-top:6px;">
-                                <input type="checkbox" id="warranty-not-warranted"> Not Warranted
+                            <label style="margin-left: 15px;">
+                                <input type="checkbox" name="warranty" value="NotWarranted" id="warranty-not-warranted"> **Not Warranted**
                             </label>
                         </div>
-                        <p class="agreement-text">
-                            I hereby authorize the repair work herein set forth to be done along with the necessary material.
-                        </p>
+                        <p style="margin-top: 8px; font-weight: bold;">For minimum of 90 days And / Or 3,000 Miles</p>
                     </div>
 
                     <div class="signature-frame-container">
                         <div class="signature-frame">
-                            <div class="signature-line"></div>
-                            <span style="font-size: 11px; font-weight: bold;">Customer Signature / Firma del Cliente</span>
+                            <div class="signature-area">
+                                <p>**Thank you for your business**</p>
+                                <div class="signature-line"></div>
+                                <p>Customer Signature</p>
+                                <p class="agreement-text">
+                                    **By signing this invoice you agree that the vehicle was received in good condition at time of delivery!**
+                                </p>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
-
-        <!-- 16. VISOR DE FACTURA GUARDADA -->
-        <div id="invoice-viewer" class="screen">
-            <div id="invoice-viewer-controls" class="no-print">
-                <button type="button" class="back-button" style="margin:0; margin-right:auto;" onclick="goBackFromViewer()">← Volver</button>
-                <button type="button" id="viewer-restore-btn" style="background-color:#0284c7; display:none;" onclick="restoreArchivedInvoice()">♻️ Restaurar</button>
-                <button type="button" style="background-color:#ca8a04; color:#05070d;" onclick="editSavedInvoice()">✏️ Editar</button>
-                <button type="button" id="viewer-print-btn" onclick="window.print()">🖨️ Imprimir</button>
-            </div>
-            <div id="viewer-content-area"></div>
-        </div>
-
     </div>
 
-    <!-- MODAL PARA NUEVO CLIENTE -->
-    <div id="new-client-modal" class="no-print" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(4,7,15,0.85); z-index:10000; justify-content:center; align-items:center; padding:16px;">
-        <div style="background:#0c1220; border:1px solid #1e3a8a; border-radius:10px; padding:24px; width:100%; max-width:420px; box-shadow:0 16px 40px rgba(0,0,0,0.8);">
-            <div style="text-align:center; margin-bottom:16px;">
-                <img src="logo.png" alt="Logo" class="taller-logo" style="max-height:64px; margin-bottom:8px;" onerror="this.style.display='none'">
-                <h3 style="color:#f8fafc;">Registrar Nuevo Cliente</h3>
-            </div>
-            <form id="new-client-form" onsubmit="submitNewClientForm(event)">
-                <input type="text" id="nc-name" class="cal-input" placeholder="Nombre completo *" required style="width:100%; margin-bottom:10px;">
-                <input type="text" id="nc-phone" class="cal-input" placeholder="Teléfono (solo números)" style="width:100%; margin-bottom:10px;">
-                <input type="text" id="nc-license" class="cal-input" placeholder="Licencia (opcional)" style="width:100%; margin-bottom:10px;">
-                <textarea id="nc-notes" class="cal-input" placeholder="Notas del cliente (opcional)" style="width:100%; min-height:60px; margin-bottom:14px; resize:vertical;"></textarea>
-                <div style="display:flex; gap:10px; justify-content:flex-end;">
-                    <button type="button" class="back-button" style="margin:0;" onclick="closeNewClientModal()">Cancelar</button>
-                    <button type="submit" style="background:#15803d; color:#fff; border:none; padding:9px 18px; border-radius:6px; font-weight:bold;">Guardar Cliente</button>
-                </div>
-            </form>
+    <!-- VISOR DE FACTURA / INSPECCIÓN GUARDADA -->
+    <div id="invoice-viewer" class="screen">
+        <div id="invoice-viewer-controls">
+            <button type="button" class="back-button" id="viewer-back-btn" onclick="goBackFromViewer()">← Back</button>
+            <button type="button" id="viewer-restore-btn" onclick="restoreArchivedInvoice()" style="display:none; background-color:#198754;">♻️ Restaurar de Archivo</button>
+            <button type="button" id="viewer-edit-btn" onclick="editSavedInvoice()" style="background-color: #ffc107; color: #000;">✏️ Edit Invoice</button>
+            <button type="button" id="viewer-print-btn" onclick="printInvoicePrompt()">🖨️ Print View</button>
         </div>
+
+        <div id="viewer-content-area"></div>
     </div>
 
-    <script src="app.js"></script>
+</div>
+
+<!-- MODAL: REGISTRAR NUEVO CLIENTE CON LOGO -->
+<div id="new-client-modal" class="no-print" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.7); z-index:10000; justify-content:center; align-items:center; padding:15px;">
+    <div style="background:#fff; width:100%; max-width:440px; border-radius:12px; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,0.35); position:relative;">
+        <div style="text-align:center; margin-bottom:18px; border-bottom:2px solid #f1f5f9; padding-bottom:14px;">
+            <img src="LOGOTIPO.png" alt="Logo" class="high-res-img" style="max-width:84px; max-height:84px; object-fit:contain; margin-bottom:8px;" onerror="this.style.display='none'">
+            <h2 style="margin:0; font-size:18px; color:#0f172a;">Ultimate Auto Service</h2>
+            <p style="margin:4px 0 0 0; font-size:12px; color:#64748b;">1246 N Pulaski Rd, Chicago, IL 60651 • Nuevo Cliente</p>
+        </div>
+
+        <form id="new-client-form" onsubmit="submitNewClientForm(event)">
+            <div style="margin-bottom:12px;">
+                <label for="nc-name" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Nombre Completo *</label>
+                <input type="text" id="nc-name" required placeholder="Ej. Juan Pérez" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label for="nc-phone" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Teléfono (Solo números)</label>
+                <input type="tel" id="nc-phone" inputmode="numeric" pattern="[0-9]*" placeholder="Ej. 7735551234" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;" oninput="this.value = this.value.replace(/[^0-9]/g, '');">
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label for="nc-license" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Licencia de Conducir (Opcional)</label>
+                <input type="text" id="nc-license" placeholder="No. de licencia" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+            </div>
+
+            <div style="margin-bottom:16px;">
+                <label for="nc-notes" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Notas / Referencia (Opcional)</label>
+                <textarea id="nc-notes" rows="2" placeholder="Ej. Dirección o dato adicional..." style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; font-family:Arial,sans-serif; resize:vertical;"></textarea>
+            </div>
+
+            <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" onclick="closeNewClientModal()" style="background:#6c757d; color:#fff; border:none; padding:9px 16px; border-radius:6px; font-weight:bold; font-size:13px;">Cancelar</button>
+                <button type="submit" style="background:#28a745; color:#fff; border:none; padding:9px 18px; border-radius:6px; font-weight:bold; font-size:13px;">💾 Guardar Cliente</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    window.SUPABASE_URL = 'https://hvsuyruztwvgcfrtgull.supabase.co';
+    window.SUPABASE_ANON_KEY = 'sb_publishable_J9zjBF83DTxTDR1W6KoDow_T9Tb82v_';
+    window.supabaseClient = window.supabase
+        ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY)
+        : null;
+</script>
+<script src="app.js"></script>
 </body>
 </html>
