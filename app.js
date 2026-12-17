@@ -735,7 +735,7 @@ function checkAndShowStartupCalendarAlert() {
         </div>
     `;
     modal.style.display = 'flex';
-};
+}
 
 window.exportBackupJSON = async function () {
     await refreshClientsCache();
@@ -3899,6 +3899,41 @@ if (userFieldEl && userFieldEl.type === 'email') {
     userFieldEl.type = 'text';
 }
 
+async function enterAppWithAuthenticatedUser(authUser, fallbackUsername = '') {
+    await refreshProfilesCache();
+    const matchedProfile = cachedProfiles.find(p =>
+        String(p.id || '') === String(authUser.id || '') ||
+        String(p.email || '').toLowerCase() === String(authUser.email || '').toLowerCase()
+    ) || {
+        id: authUser.id,
+        email: authUser.email,
+        username: fallbackUsername || authUser.email,
+        full_name: authUser.email,
+        role: 'admin'
+    };
+
+    await refreshClientsCache();
+    await refreshNotesCache();
+    await refreshVehicleStatusesCache();
+    await refreshCalendarCache();
+
+    const message = document.getElementById('login-message');
+    if (message) message.textContent = '';
+
+    if (String(matchedProfile.role || '').toLowerCase() === 'cliente') {
+        openClientReadOnlyPortal(matchedProfile);
+    } else {
+        currentSessionRole = 'admin';
+        currentLoggedInUserProfile = matchedProfile;
+        if (loginOverlay) loginOverlay.style.display = 'none';
+        if (appContainer) appContainer.style.display = 'block';
+        initializeApp();
+        await showScreen('main-menu');
+        resetInactivityTimer();
+        checkAndShowStartupCalendarAlert();
+    }
+}
+
 const loginForm = document.getElementById('login-form');
 if (loginForm) {
     loginForm.addEventListener('submit', async function (event) {
@@ -3908,7 +3943,7 @@ if (loginForm) {
             identifierInput.type = 'text';
         }
         const userIdentifier = identifierInput ? identifierInput.value.trim() : '';
-        const pass = document.getElementById('password').value;
+        const pass = document.getElementById('password') ? document.getElementById('password').value : '';
         const message = document.getElementById('login-message');
 
         if (!userIdentifier || !pass) {
@@ -3925,7 +3960,6 @@ if (loginForm) {
         }
 
         try {
-            await refreshProfilesCache();
             const resolvedEmail = await resolveEmailForLoginInput(userIdentifier);
 
             if (!resolvedEmail) {
@@ -3952,47 +3986,33 @@ if (loginForm) {
             if (authError || !authData || !authData.user) {
                 if (message) {
                     message.style.color = '#dc3545';
-                    message.textContent = 'Usuario o contraseña incorrectos.';
+                    message.textContent = authError && authError.message
+                        ? `Acceso denegado: ${authError.message}`
+                        : 'Usuario o contraseña incorrectos.';
                 }
                 return;
             }
 
-            const authUser = authData.user;
-            const matchedProfile = cachedProfiles.find(p =>
-                String(p.id || '') === String(authUser.id || '') ||
-                String(p.email || '').toLowerCase() === String(authUser.email || '').toLowerCase()
-            ) || {
-                id: authUser.id,
-                email: authUser.email,
-                username: userIdentifier,
-                full_name: authUser.email,
-                role: 'admin'
-            };
-
-            await refreshClientsCache();
-            await refreshNotesCache();
-            await refreshVehicleStatusesCache();
-            await refreshCalendarCache();
-
-            if (message) message.textContent = '';
-
-            if (String(matchedProfile.role || '').toLowerCase() === 'cliente') {
-                openClientReadOnlyPortal(matchedProfile);
-            } else {
-                currentSessionRole = 'admin';
-                currentLoggedInUserProfile = matchedProfile;
-                if (loginOverlay) loginOverlay.style.display = 'none';
-                if (appContainer) appContainer.style.display = 'block';
-                initializeApp();
-                await showScreen('main-menu');
-                resetInactivityTimer();
-                checkAndShowStartupCalendarAlert();
-            }
+            await enterAppWithAuthenticatedUser(authData.user, userIdentifier);
         } catch (err) {
             console.error('Error en inicio de sesión:', err);
             if (message) {
                 message.style.color = '#dc3545';
                 message.textContent = 'Error al iniciar sesión.';
+            }
+        }
+    });
+}
+
+// Escuchar sesión activa / enlaces de Auth (#access_token)
+if (typeof supabaseClient !== 'undefined' && supabaseClient && supabaseClient.auth) {
+    supabaseClient.auth.onAuthStateChange(async (event, session) => {
+        if ((event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY') && session && session.user) {
+            if (window.location.hash && window.location.hash.includes('access_token')) {
+                history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+            if (!currentLoggedInUserProfile) {
+                await enterAppWithAuthenticatedUser(session.user);
             }
         }
     });
