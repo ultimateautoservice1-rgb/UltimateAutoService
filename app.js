@@ -11,7 +11,7 @@ const INITIAL_INVOICE_NUMBER = 1;
 const TAX_RATE = 0.1025; // 10.25%
 
 const SUPABASE_URL = 'https://hvsuyruztwvgcfrtgull.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh2c3V5cnV6dHd2Z2NmcnRndWxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MTc5MzUsImV4cCI6MjExMTI5MzkzNX0.j_CI9zEtC8y49ElAB4ZtXE01p6fqqF9f2jVFvH3rvkI'; // Coloca aquí tu anon key real si aún no existe supabaseClient
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh2c3V5cnV6dHd2Z2NmcnRndWxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MTc5MzUsImV4cCI6MjExMTI5MzkzNX0.j_CI9zEtC8y49ElAB4ZtXE01p6fqqF9f2jVFvH3rvkI';
 
 function resolveSupabaseClient() {
     if (typeof window.supabaseClient !== 'undefined' && window.supabaseClient) {
@@ -20,8 +20,8 @@ function resolveSupabaseClient() {
     if (
         window.supabase &&
         typeof window.supabase.createClient === 'function' &&
-        SUPABASE_ANON_KEY &&
-        SUPABASE_ANON_KEY !== 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh2c3V5cnV6dHd2Z2NmcnRndWxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MTc5MzUsImV4cCI6MjExMTI5MzkzNX0.j_CI9zEtC8y49ElAB4ZtXE01p6fqqF9f2jVFvH3rvkI'
+        SUPABASE_URL &&
+        SUPABASE_ANON_KEY
     ) {
         window.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         return window.supabaseClient;
@@ -29,7 +29,7 @@ function resolveSupabaseClient() {
     return null;
 }
 
-const supabaseClient = resolveSupabaseClient();
+let supabaseClient = resolveSupabaseClient();
 
 let itemCounter = 0;
 let currentClient = null;
@@ -208,6 +208,7 @@ function saveLocalNotesCache(list) {
 }
 
 window.guardarReciboEnSupabase = async function (invoiceData) {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     if (!supabaseClient || !invoiceData) return;
     try {
         const payload = {
@@ -232,6 +233,7 @@ window.guardarReciboEnSupabase = async function (invoiceData) {
 };
 
 async function refreshClientsCache() {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     const fallbackClients = cachedClients.length > 0 ? cachedClients : readLocalClientsCache();
 
     if (!supabaseClient) {
@@ -290,6 +292,7 @@ function syncMaxInvoiceCounter() {
 }
 
 async function refreshNotesCache() {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     const localNotes = readLocalNotesCache().filter(n => Number(n.id) !== 999999);
 
     if (!supabaseClient) {
@@ -347,6 +350,7 @@ window.exportBackupJSON = async function () {
 };
 
 async function syncClientsArrayToSupabase(clientsArray, explicitLastInvoiceNumber = null) {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     if (!Array.isArray(clientsArray) || clientsArray.length === 0) {
         return { migratedClients: 0, nextInvoiceNumber: getInvoiceNumber() };
     }
@@ -449,6 +453,7 @@ window.triggerImportBackupJSON = function () {
 };
 
 window.handleImportBackupFile = async function (event) {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     const file = event.target.files && event.target.files[0];
     if (!file) return;
 
@@ -610,6 +615,7 @@ function updateInvoiceDisplay() {
 
 // --- 6. CLIENT MANAGEMENT & BUSCADOR GLOBAL LOGIC ---
 window.addNewClient = async function () {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     const name = prompt("Enter the new client's full name:");
     if (!name || name.trim() === "") return;
 
@@ -1135,6 +1141,7 @@ window.editSavedInvoice = function () {
 };
 
 async function persistClientInvoices(clientId, updatedInvoices, extraFields = {}) {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     cachedClients = cachedClients.map(c =>
         String(c.id) === String(clientId)
             ? { ...c, ...extraFields, invoices: updatedInvoices }
@@ -2308,6 +2315,7 @@ function loadNotes() {
 }
 
 window.addNoteReminder = async function () {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     const titleInput = document.getElementById('note-title-input');
     const textInput = document.getElementById('note-text-input');
     const title = titleInput ? titleInput.value.trim() : '';
@@ -2355,6 +2363,7 @@ window.addNoteReminder = async function () {
 };
 
 window.toggleNoteDone = async function (noteId) {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     const targetNote = loadNotes().find(n => Number(n.id) === Number(noteId));
     if (!targetNote) return;
 
@@ -2381,6 +2390,7 @@ window.toggleNoteDone = async function (noteId) {
 };
 
 window.deleteNoteReminder = async function (noteId) {
+    supabaseClient = resolveSupabaseClient() || supabaseClient;
     if (!confirm('¿Borrar esta nota por completo?')) return;
 
     cachedNotes = cachedNotes.filter(n => Number(n.id) !== Number(noteId));
@@ -2967,6 +2977,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
     const message = document.getElementById('login-message');
 
     if (user === CORRECT_USER && pass === CORRECT_PASS) {
+        supabaseClient = resolveSupabaseClient() || supabaseClient;
         cachedClients = readLocalClientsCache();
         cachedNotes = readLocalNotesCache().filter(n => Number(n.id) !== 999999);
 
@@ -3032,6 +3043,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
     const PERSONAL_ID = 999999;
 
     async function getPersonalDebtsSafe() {
+        supabaseClient = resolveSupabaseClient() || supabaseClient;
         let localArr = [];
         try {
             const raw = localStorage.getItem('ultimateAutoPersonalDebts');
@@ -3065,6 +3077,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
     }
 
     async function savePersonalDebtsSafe(list) {
+        supabaseClient = resolveSupabaseClient() || supabaseClient;
         window.cachedPersonalDebts = list;
         try {
             localStorage.setItem('ultimateAutoPersonalDebts', JSON.stringify(list));
