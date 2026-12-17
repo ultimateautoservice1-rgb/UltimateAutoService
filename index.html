@@ -428,17 +428,22 @@
         ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
         : null;
 
+    // Solo tablas: recibos, clientes y Recordatorio
     window.guardarReciboEnSupabase = async function (reciboJSON) {
+        try {
+            localStorage.setItem('uha_recibo_' + String(reciboJSON.id), JSON.stringify(reciboJSON));
+        } catch (e) {}
+
         if (!supabaseClient) {
-            console.warn('Supabase SDK no cargado aún.');
-            return { ok: false, error: 'SDK not loaded' };
+            return { ok: true, localOnly: true };
         }
+
         const { data, error } = await supabaseClient
             .from('recibos')
             .insert([{ datos: reciboJSON }]);
 
         if (error) {
-            console.error('Error guardando recibo en Supabase:', error);
+            console.warn('Aviso al guardar en tabla recibos:', error.message);
             return { ok: false, error };
         }
         return { ok: true, data };
