@@ -422,32 +422,11 @@
 </div>
 
 <script>
-    const SUPABASE_URL = 'https://hvsuyruztwvgcfrtgull.supabase.co';
-    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_J9zjBF83DTxTDR1W6KoDow_T9Tb82v_';
-    const supabaseClient = window.supabase
-        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+    window.SUPABASE_URL = 'https://hvsuyruztwvgcfrtgull.supabase.co';
+    window.SUPABASE_ANON_KEY = 'sb_publishable_J9zjBF83DTxTDR1W6KoDow_T9Tb82v_';
+    window.supabaseClient = window.supabase
+        ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY)
         : null;
-
-    // Solo tablas: recibos, clientes y Recordatorio
-    window.guardarReciboEnSupabase = async function (reciboJSON) {
-        try {
-            localStorage.setItem('uha_recibo_' + String(reciboJSON.id), JSON.stringify(reciboJSON));
-        } catch (e) {}
-
-        if (!supabaseClient) {
-            return { ok: true, localOnly: true };
-        }
-
-        const { data, error } = await supabaseClient
-            .from('recibos')
-            .insert([{ datos: reciboJSON }]);
-
-        if (error) {
-            console.warn('Aviso al guardar en tabla recibos:', error.message);
-            return { ok: false, error };
-        }
-        return { ok: true, data };
-    };
 </script>
 <script src="app.js"></script>
 </body>
