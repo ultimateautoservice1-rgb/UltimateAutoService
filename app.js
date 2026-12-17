@@ -1,12 +1,19 @@
+
+
+
+Ícono de JS
+JS_VERIFICADO
 // --- 1. CONFIGURATION ---
-const CORRECT_USER = 'Olmanguerra0628';
-const CORRECT_PASS = 'Olman132';
-const ADMIN_AUTH_EMAIL = 'ultimateautoservice1@gmail.com';
 const INVOICE_COUNTER_KEY = 'lastInvoiceNumber';
 const NOTES_STORAGE_KEY = 'ultimateAutoHauzNotes';
 const NOTES_TABLE = 'Recordatorio';
+const USERS_STORAGE_KEY = 'ultimateAutoClientUsers';
+const VEHICLE_STATUS_KEY = 'ultimateAutoVehicleStatuses';
+const CALENDAR_STORAGE_KEY = 'ultimateAutoCalendarEvents';
+const CALENDAR_NOTIFIED_KEY = 'ultimateAutoCalendarNotifiedLog';
 const INITIAL_INVOICE_NUMBER = 1;
 const TAX_RATE = 0.1025; // 10.25%
+const INACTIVITY_LIMIT_MS = 10 * 60 * 1000; // 10 minutos
 
 let itemCounter = 0;
 let currentClient = null;
@@ -15,6 +22,9 @@ let currentlyViewedInvoice = null;
 let previousViewerScreen = 'client-history-screen';
 let currentDocMode = 'invoice'; // 'invoice', 'inspection', o 'pending'
 let currentPaymentStatus = 'paid'; // 'paid' o 'pending'
+let currentSessionRole = 'admin'; // 'admin' o 'cliente'
+let currentLoggedInUserProfile = null;
+let inactivityTimerId = null;
 
 let currentClientVehiclesMap = {};
 let vehicleHistorySourceScreen = 'main-menu';
@@ -26,6 +36,8 @@ let activeGlobalPlate = null;
 let activeClientMonthKey = null;
 let activeClientPlate = null;
 let activeArchiveMonthKey = null;
+let activeDebtClientId = null;
+let activeDebtMonthKey = null;
 
 const defaultDescriptions = [
     "Select Labor Work Done...",
@@ -41,7 +53,7 @@ const defaultDescriptions = [
 const appContainer = document.getElementById('app-container');
 const loginOverlay = document.getElementById('login-overlay');
 const invoiceViewer = document.getElementById('invoice-viewer');
-const invoiceTemplateHtml = document.getElementById('invoice-template').outerHTML;
+const invoiceTemplateHtml = document.getElementById('invoice-template') ? document.getElementById('invoice-template').outerHTML : '';
 const screens = document.querySelectorAll('.screen');
 const tableBody = document.querySelector('#itemsTable tbody');
 
@@ -79,7 +91,101 @@ const historyListDiv = document.getElementById('history-list');
 const historyClientNameHeader = document.getElementById('history-client-name');
 const viewerContentArea = document.getElementById('viewer-content-area');
 
-// --- 2B. ORDEN ALFABÉTICO A -> Z & FORMATO DE FECHA EE. UU. (MM/DD/YYYY) ---
+
+// --- 2A. VERIFICACION DE ENTRADA Y DATOS ANTERIORES ---
+(function setupEntryVerification() {
+    window.verifyPreviousDataAccess = async function () {
+        const summary = {
+            supabaseReady: typeof supabaseClient !== 'undefined' && Boolean(supabaseClient),
+            authSession: null,
+            clientesCount: cachedClients.length,
+            notasCount: cachedNotes.length,
+            perfilesCount: cachedProfiles.length,
+            calendarioCount: cachedCalendarEvents.length,
+            localStorageKeys: []
+        };
+
+        try {
+            summary.localStorageKeys = Object.keys(localStorage || {});
+        } catch (e) {}
+
+        if (typeof supabaseClient !== 'undefined' && supabaseClient && supabaseClient.auth && typeof supabaseClient.auth.getSession === 'function') {
+            try {
+                const { data } = await supabaseClient.auth.getSession();
+                summary.authSession = data && data.session ? {
+                    userId: data.session.user?.id || null,
+                    email: data.session.user?.email || null,
+                    expiresAt: data.session.expires_at || null
+                } : null;
+            } catch (e) {}
+        }
+
+        await refreshClientsCache();
+        await refreshNotesCache();
+        await refreshProfilesCache();
+        await refreshVehicleStatusesCache();
+        await refreshCalendarCache();
+
+        summary.clientesCount = cachedClients.length;
+        summary.notasCount = cachedNotes.length;
+        summary.perfilesCount = cachedProfiles.length;
+        summary.calendarioCount = cachedCalendarEvents.length;
+
+        console.log('[Verificación de Entrada y Base de Datos Anterior]', summary);
+        return summary;
+    };
+
+    async function runInitialEntryCheck() {
+        const info = await window.verifyPreviousDataAccess();
+        if (info.authSession && info.authSession.email && !currentLoggedInUserProfile) {
+            await enterAppWithAuthenticatedUser({
+                id: info.authSession.userId,
+                email: info.authSession.email
+            });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', runInitialEntryCheck);
+    } else {
+        runInitialEntryCheck();
+    }
+})();
+
+// --- 2B. TEMPORIZADOR DE INACTIVIDAD DE 10 MINUTOS ---
+function lockSessionDueToInactivity() {
+    clearTimeout(inactivityTimerId);
+    currentSessionRole = 'admin';
+    currentLoggedInUserProfile = null;
+
+    if (typeof supabaseClient !== 'undefined' && supabaseClient && supabaseClient.auth) {
+        supabaseClient.auth.signOut().catch(() => {});
+    }
+
+    if (appContainer) appContainer.style.display = 'none';
+    const portalEl = document.getElementById('client-portal-container');
+    if (portalEl) portalEl.style.display = 'none';
+    if (loginOverlay) {
+        loginOverlay.style.display = 'flex';
+        const msg = document.getElementById('login-message');
+        if (msg) {
+            msg.style.color = '#d9534f';
+            msg.textContent = 'Sesión bloqueada automáticamente tras 10 minutos de inactividad.';
+        }
+    }
+}
+
+function resetInactivityTimer() {
+    if (!loginOverlay || loginOverlay.style.display === 'flex') return;
+    clearTimeout(inactivityTimerId);
+    inactivityTimerId = setTimeout(lockSessionDueToInactivity, INACTIVITY_LIMIT_MS);
+}
+
+['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach(evtName => {
+    window.addEventListener(evtName, resetInactivityTimer, { passive: true });
+});
+
+// --- 2C. ORDEN ALFABÉTICO A -> Z & FORMATO DE FECHA EE. UU. (MM/DD/YYYY) ---
 function compareAlphaAZ(a, b) {
     return String(a || '').trim().localeCompare(String(b || '').trim(), 'es', { sensitivity: 'base' });
 }
@@ -120,7 +226,6 @@ function normalizeDateStringToUS(rawStr) {
         let month = p1;
         let day = p2;
 
-        // Si el primer número es mayor a 12, viene como DD/MM/YYYY y lo pasamos a MM/DD/YYYY
         if (p1 > 12 && p2 <= 12) {
             month = p2;
             day = p1;
@@ -152,42 +257,13 @@ function isInvoiceArchived(inv) {
 // --- 3. SUPABASE CLIENT & DATA OPERATIONS ---
 let cachedClients = [];
 let cachedNotes = [];
-
-async function ensureSupabaseAuthSession(inputUser, inputPass) {
-    if (typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.auth) {
-        return { ok: false, reason: 'no_client' };
-    }
-
-    const { data: currentSessionData } = await supabaseClient.auth.getSession();
-    if (currentSessionData && currentSessionData.session) {
-        return { ok: true, session: currentSessionData.session };
-    }
-
-    const trimmedUser = String(inputUser || '').trim();
-    const emailToUse = trimmedUser.includes('@') ? trimmedUser : ADMIN_AUTH_EMAIL;
-    const passwordToUse = String(inputPass || '');
-
-    if (!passwordToUse) {
-        return { ok: false, reason: 'missing_pass' };
-    }
-
-    const { data, error } = await supabaseClient.auth.signInWithPassword({
-        email: emailToUse,
-        password: passwordToUse
-    });
-
-    if (error) {
-        console.warn('Supabase Auth signInWithPassword warning:', error.message);
-        return { ok: false, reason: error.message };
-    }
-
-    return { ok: true, session: data.session };
-}
+let cachedProfiles = [];
+let cachedVehicleStatuses = {};
+let cachedCalendarEvents = [];
 
 async function refreshClientsCache() {
-    if (!supabaseClient) {
-        console.warn('Supabase SDK no cargado.');
-        return [];
+    if (typeof supabaseClient === 'undefined' || !supabaseClient) {
+        return cachedClients;
     }
     const { data, error } = await supabaseClient
         .from('clientes')
@@ -201,7 +277,8 @@ async function refreshClientsCache() {
     cachedClients = (data || [])
         .map(client => ({
             ...client,
-            invoices: client.invoices || []
+            invoices: client.invoices || [],
+            inspections: client.inspections || []
         }))
         .sort((a, b) => compareAlphaAZ(a.name, b.name));
 
@@ -238,7 +315,7 @@ async function refreshNotesCache() {
         localNotes = [];
     }
 
-    if (!supabaseClient) {
+    if (typeof supabaseClient === 'undefined' || !supabaseClient) {
         cachedNotes = localNotes.filter(n => Number(n.id) !== 999999);
         return cachedNotes;
     }
@@ -249,7 +326,6 @@ async function refreshNotesCache() {
         .order('id', { ascending: false });
 
     if (error) {
-        console.warn('No se pudo leer notas desde Supabase (usando caché local):', error.message);
         cachedNotes = localNotes.filter(n => Number(n.id) !== 999999);
         return cachedNotes;
     }
@@ -269,6 +345,464 @@ async function refreshNotesCache() {
     return cachedNotes;
 }
 
+// --- 3B. PERFILES / USUARIOS EN SUPABASE (SIN GUARDAR CONTRASEÑAS EN JS) ---
+async function refreshProfilesCache() {
+    let localProfiles = [];
+    try {
+        const raw = localStorage.getItem(USERS_STORAGE_KEY);
+        localProfiles = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(localProfiles)) localProfiles = [];
+    } catch (e) {
+        localProfiles = [];
+    }
+
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+        try {
+            const { data, error } = await supabaseClient.from('profiles').select('*');
+            if (!error && Array.isArray(data)) {
+                cachedProfiles = data.sort((a, b) => compareAlphaAZ(a.full_name || a.username || a.email, b.full_name || b.username || b.email));
+                localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(cachedProfiles));
+                return cachedProfiles;
+            }
+        } catch (e) {}
+    }
+
+    cachedProfiles = localProfiles.sort((a, b) => compareAlphaAZ(a.full_name || a.username || a.email, b.full_name || b.username || b.email));
+    return cachedProfiles;
+}
+
+async function resolveEmailForLoginInput(identifierRaw) {
+    const cleanId = String(identifierRaw || '').trim();
+    if (!cleanId) return null;
+
+    if (cleanId.includes('@')) {
+        return cleanId;
+    }
+
+    await refreshProfilesCache();
+    const match = cachedProfiles.find(p =>
+        String(p.username || '').trim().toLowerCase() === cleanId.toLowerCase()
+    );
+    return match ? match.email : null;
+}
+
+window.saveClientProfileAssignment = async function () {
+    const selectEl = document.getElementById('user-client-select');
+    const usernameInput = document.getElementById('user-login-input');
+    const emailInput = document.getElementById('user-email-input');
+
+    const clientId = selectEl ? Number(selectEl.value) : 0;
+    const username = usernameInput ? usernameInput.value.trim() : '';
+    const email = emailInput ? emailInput.value.trim() : '';
+
+    const clients = loadClients();
+    const clientObj = clients.find(c => Number(c.id) === clientId);
+    if (!clientObj) {
+        alert('Selecciona un cliente.');
+        return;
+    }
+    if (!username || !email) {
+        alert('Ingresa el usuario y el correo registrado en Supabase Auth para este cliente.');
+        return;
+    }
+
+    const profileRow = {
+        email,
+        username,
+        full_name: clientObj.name,
+        role: 'cliente',
+        client_id: clientObj.id
+    };
+
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+        const { error } = await supabaseClient
+            .from('profiles')
+            .upsert([profileRow], { onConflict: 'email' });
+        if (error) {
+            alert('Error guardando perfil en Supabase: ' + error.message);
+            return;
+        }
+    }
+
+    await refreshProfilesCache();
+    if (usernameInput) usernameInput.value = '';
+    if (emailInput) emailInput.value = '';
+    alert(`Perfil de cliente vinculado: ${clientObj.name} (${username}). Recuerda crear o asignar su contraseña en Supabase → Authentication → Users.`);
+    renderUsersManagementScreen();
+};
+
+window.renderUsersManagementScreen = function () {
+    const selectEl = document.getElementById('user-client-select');
+    const listEl = document.getElementById('users-list-container');
+    const clients = loadClients();
+
+    if (selectEl) {
+        selectEl.innerHTML = '<option value="">-- Seleccionar Cliente --</option>' +
+            clients.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+    }
+
+    if (!listEl) return;
+    const users = [...cachedProfiles].sort((a, b) => compareAlphaAZ(a.full_name || a.username || a.email, b.full_name || b.username || b.email));
+
+    if (users.length === 0) {
+        listEl.innerHTML = '<p style="text-align:center; color:#777; padding:15px;">No hay usuarios registrados en profiles.</p>';
+        return;
+    }
+
+    listEl.innerHTML = users.map(u => `
+        <div class="month-group-card" style="padding:12px 14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+                <div style="font-size:14px; font-weight:bold; color:#0f172a;">👤 ${escapeHtml(u.full_name || u.username || u.email)} <span style="font-size:11px; color:#007bff;">[${escapeHtml(u.role || 'cliente')}]</span></div>
+                <div style="font-size:12px; color:#334155; margin-top:4px;">
+                    <strong>Usuario:</strong> <code>${escapeHtml(u.username || '-')}</code> •
+                    <strong>Correo Auth:</strong> <code>${escapeHtml(u.email || '-')}</code>
+                </div>
+                <div style="font-size:11px; color:#64748b; margin-top:2px;">🔒 Contraseña gestionada de forma segura en Supabase Auth (no en código).</div>
+            </div>
+        </div>
+    `).join('');
+};
+
+// --- 3C. ESTADO DE VEHÍCULOS + AVISO POR CORREO ---
+async function refreshVehicleStatusesCache() {
+    let localMap = {};
+    try {
+        const raw = localStorage.getItem(VEHICLE_STATUS_KEY);
+        localMap = raw ? JSON.parse(raw) : {};
+    } catch (e) {
+        localMap = {};
+    }
+
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+        try {
+            const { data, error } = await supabaseClient.from('estados_vehiculos').select('*');
+            if (!error && Array.isArray(data)) {
+                data.forEach(row => {
+                    if (row.plate_key) {
+                        localMap[row.plate_key] = row;
+                    }
+                });
+            }
+        } catch (e) {}
+    }
+
+    cachedVehicleStatuses = localMap;
+    localStorage.setItem(VEHICLE_STATUS_KEY, JSON.stringify(cachedVehicleStatuses));
+    return cachedVehicleStatuses;
+}
+
+function getVehicleStatusStage(plate) {
+    const cleanPlate = String(plate || '').trim().toUpperCase().replace(/[\s-]/g, '');
+    if (!cleanPlate) return 'Carro en el taller';
+    const entry = cachedVehicleStatuses[cleanPlate];
+    return (entry && entry.stage) ? entry.stage : 'Carro en el taller';
+}
+
+window.setVehicleStageQuick = async function (plate, clientId, clientName, clientEmail, stage) {
+    const cleanPlate = String(plate || '').trim().toUpperCase().replace(/[\s-]/g, '');
+    if (!cleanPlate) {
+        alert('Ingresa o selecciona una placa válida para actualizar el estado.');
+        return;
+    }
+
+    const validStages = ['Carro en el taller', 'Carro comenzando a reparar', 'Trabajo terminado'];
+    const chosenStage = validStages.includes(stage) ? stage : 'Carro en el taller';
+
+    const record = {
+        plate_key: cleanPlate,
+        plate: String(plate || '').trim().toUpperCase(),
+        client_id: clientId || null,
+        client_name: clientName || '',
+        client_email: clientEmail || '',
+        stage: chosenStage,
+        updated_at: getFormattedUSDateTime()
+    };
+
+    cachedVehicleStatuses[cleanPlate] = record;
+    localStorage.setItem(VEHICLE_STATUS_KEY, JSON.stringify(cachedVehicleStatuses));
+
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+        try {
+            await supabaseClient.from('estados_vehiculos').upsert([record], { onConflict: 'plate_key' });
+        } catch (e) {}
+    }
+
+    sendVehicleStatusNotification(record);
+    renderVehicleStageBar();
+    renderClientPortalIfActive();
+};
+
+function sendVehicleStatusNotification(record) {
+    const subject = encodeURIComponent(`Ultimate Auto Hauz - Placa ${record.plate}: ${record.stage}`);
+    const body = encodeURIComponent(
+        `Hola ${record.client_name || 'Cliente'},\n\n` +
+        `Estado actual de su vehículo (Placa: ${record.plate}): ${record.stage}.\n` +
+        `Actualizado: ${record.updated_at}\n\n` +
+        `Ultimate Auto Hauz`
+    );
+    const toEmail = record.client_email ? encodeURIComponent(record.client_email) : '';
+    const mailtoUrl = `mailto:${toEmail}?subject=${subject}&body=${body}`;
+
+    if (typeof window.onVehicleStatusChanged === 'function') {
+        window.onVehicleStatusChanged(record);
+    }
+
+    const statusNotice = document.getElementById('vehicle-stage-notify-box');
+    if (statusNotice) {
+        statusNotice.style.display = 'block';
+        statusNotice.innerHTML = `
+            ✅ Estado marcado: <strong>${escapeHtml(record.stage)}</strong> (${escapeHtml(record.plate)})
+            ${record.client_email ? `• <a href="${mailtoUrl}" target="_blank" style="color:#0056b3; font-weight:bold;">Enviar correo a ${escapeHtml(record.client_email)}</a>` : `• <a href="${mailtoUrl}" target="_blank" style="color:#0056b3; font-weight:bold;">Abrir correo (Gmail / Cliente)</a>`}
+        `;
+    }
+}
+
+window.renderVehicleStageBar = function () {
+    const container = document.getElementById('vehicle-stage-control-bar');
+    if (!container) return;
+
+    const currentPlate = (carPlateInput && carPlateInput.value.trim()) || (currentlyViewedInvoice && currentlyViewedInvoice.carDetails && currentlyViewedInvoice.carDetails.plate) || '';
+    const activeStage = getVehicleStatusStage(currentPlate);
+    const clientName = (customerNameInput && customerNameInput.value.trim()) || (currentClient && currentClient.name) || '';
+    const clientId = currentClient ? currentClient.id : null;
+
+    const profObj = cachedProfiles.find(p =>
+        (clientId && Number(p.client_id) === Number(clientId)) ||
+        (clientName && String(p.full_name || '').toLowerCase() === clientName.toLowerCase())
+    );
+    const clientEmail = profObj ? (profObj.email || '') : '';
+
+    const stages = ['Carro en el taller', 'Carro comenzando a reparar', 'Trabajo terminado'];
+
+    container.innerHTML = `
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; background:#f8fafc; border:1px solid #cbd5e1; padding:10px 12px; border-radius:8px; margin-bottom:12px;">
+            <div style="font-size:12px; font-weight:bold; color:#1e293b;">
+                🚗 Estado (${escapeHtml(currentPlate || 'Sin placa')}): <span style="color:#007bff;">${escapeHtml(activeStage)}</span>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                ${stages.map(st => {
+                    const isSelected = activeStage === st;
+                    return `<button type="button" onclick="setVehicleStageQuick(${JSON.stringify(currentPlate)}, ${clientId ? clientId : 'null'}, ${JSON.stringify(clientName)}, ${JSON.stringify(clientEmail)}, ${JSON.stringify(st)})" style="padding:6px 10px; border-radius:5px; font-size:11px; font-weight:bold; border:1px solid ${isSelected ? '#0056b3' : '#cbd5e1'}; background:${isSelected ? '#007bff' : '#fff'}; color:${isSelected ? '#fff' : '#334155'};">${escapeHtml(st)}</button>`;
+                }).join('')}
+            </div>
+        </div>
+        <div id="vehicle-stage-notify-box" style="display:none; font-size:12px; background:#e7f3ff; border:1px solid #b6d4fe; color:#084298; padding:8px 12px; border-radius:6px; margin-bottom:12px;"></div>
+    `;
+};
+
+// --- 3D. CALENDARIO A PANTALLA COMPLETA CON AVISO ÚNICO ---
+async function refreshCalendarCache() {
+    let localEvents = [];
+    try {
+        const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
+        localEvents = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(localEvents)) localEvents = [];
+    } catch (e) {
+        localEvents = [];
+    }
+
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+        try {
+            const { data, error } = await supabaseClient.from('calendario_taller').select('*');
+            if (!error && Array.isArray(data) && data.length > 0) {
+                cachedCalendarEvents = data;
+                localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(cachedCalendarEvents));
+                return cachedCalendarEvents;
+            }
+        } catch (e) {}
+    }
+
+    cachedCalendarEvents = localEvents;
+    return cachedCalendarEvents;
+}
+
+function getNotifiedLog() {
+    try {
+        const raw = localStorage.getItem(CALENDAR_NOTIFIED_KEY);
+        return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveNotifiedLog(logObj) {
+    try {
+        localStorage.setItem(CALENDAR_NOTIFIED_KEY, JSON.stringify(logObj));
+    } catch (e) {}
+}
+
+window.addCalendarTask = async function () {
+    const dateInput = document.getElementById('cal-event-date');
+    const timeInput = document.getElementById('cal-event-time');
+    const titleInput = document.getElementById('cal-event-title');
+
+    const dateStr = dateInput ? dateInput.value.trim() : '';
+    const timeStr = timeInput ? timeInput.value.trim() : '09:00';
+    const titleStr = titleInput ? titleInput.value.trim() : '';
+
+    if (!dateStr || !titleStr) {
+        alert('Selecciona la fecha y escribe lo que hay que hacer.');
+        return;
+    }
+
+    const newEv = {
+        id: Date.now(),
+        date: dateStr,
+        time: timeStr,
+        title: titleStr,
+        done: false
+    };
+
+    const list = await refreshCalendarCache();
+    const updated = [...list, newEv].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+    cachedCalendarEvents = updated;
+    localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(updated));
+
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+        try {
+            await supabaseClient.from('calendario_taller').insert([newEv]);
+        } catch (e) {}
+    }
+
+    if (titleInput) titleInput.value = '';
+    renderCalendarScreen();
+};
+
+window.toggleCalendarTaskDone = async function (eventId) {
+    const list = await refreshCalendarCache();
+    const updated = list.map(ev => Number(ev.id) === Number(eventId) ? { ...ev, done: !ev.done } : ev);
+    cachedCalendarEvents = updated;
+    localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(updated));
+    renderCalendarScreen();
+};
+
+window.deleteCalendarTask = async function (eventId) {
+    if (!confirm('¿Eliminar esta actividad del calendario?')) return;
+    const list = await refreshCalendarCache();
+    const updated = list.filter(ev => Number(ev.id) !== Number(eventId));
+    cachedCalendarEvents = updated;
+    localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(updated));
+    renderCalendarScreen();
+};
+
+window.renderCalendarScreen = function () {
+    const container = document.getElementById('calendar-events-list');
+    if (!container) return;
+
+    const events = [...cachedCalendarEvents].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+    if (events.length === 0) {
+        container.innerHTML = '<p style="text-align:center; color:#777; padding:20px;">No hay actividades agendadas en el calendario.</p>';
+        return;
+    }
+
+    container.innerHTML = events.map(ev => {
+        const [y, m, d] = (ev.date || '').split('-');
+        const usDate = (y && m && d) ? `${m}/${d}/${y}` : ev.date;
+        return `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:10px; background:${ev.done ? '#f1f5f9' : '#fff'};">
+                <div>
+                    <div style="font-weight:bold; font-size:14px; color:${ev.done ? '#64748b' : '#0f172a'}; ${ev.done ? 'text-decoration:line-through;' : ''}">
+                        📅 ${escapeHtml(usDate)} 🕒 ${escapeHtml(ev.time || '')} — ${escapeHtml(ev.title)}
+                    </div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" onclick="toggleCalendarTaskDone(${ev.id})" style="background:${ev.done ? '#6c757d' : '#28a745'}; color:#fff; border:none; padding:6px 10px; border-radius:5px; font-size:11px; font-weight:bold;">
+                        ${ev.done ? 'Reabrir' : 'Listo'}
+                    </button>
+                    <button type="button" onclick="deleteCalendarTask(${ev.id})" style="background:#dc3545; color:#fff; border:none; padding:6px 10px; border-radius:5px; font-size:11px; font-weight:bold;">
+                        Borrar
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+};
+
+window.dismissFullscreenCalendarAlert = function () {
+    const modal = document.getElementById('fullscreen-calendar-alert');
+    if (modal) modal.style.display = 'none';
+};
+
+function checkAndShowStartupCalendarAlert() {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const log = getNotifiedLog();
+    let logChanged = false;
+    const alertsToShow = [];
+
+    (cachedCalendarEvents || []).forEach(ev => {
+        if (ev.done || !ev.date) return;
+        const parts = String(ev.date).split('-');
+        if (parts.length !== 3) return;
+        const evYear = parseInt(parts[0], 10);
+        const evMonth = parseInt(parts[1], 10) - 1;
+        const evDay = parseInt(parts[2], 10);
+        const evDateStart = new Date(evYear, evMonth, evDay).getTime();
+
+        const diffDays = Math.round((evDateStart - todayStart) / (24 * 60 * 60 * 1000));
+
+        if (diffDays === 1) {
+            const keyBefore = `${ev.id}_before_day`;
+            if (!log[keyBefore]) {
+                log[keyBefore] = true;
+                logChanged = true;
+                alertsToShow.push({
+                    badge: 'AVISO PREVIO (MAÑANA)',
+                    dateText: `${String(evMonth + 1).padStart(2, '0')}/${String(evDay).padStart(2, '0')}/${evYear}`,
+                    timeText: ev.time || '',
+                    title: ev.title
+                });
+            }
+        }
+
+        if (diffDays === 0) {
+            const keyOnDay = `${ev.id}_on_day`;
+            if (!log[keyOnDay]) {
+                log[keyOnDay] = true;
+                logChanged = true;
+                alertsToShow.push({
+                    badge: 'HOY ES EL DÍA',
+                    dateText: `${String(evMonth + 1).padStart(2, '0')}/${String(evDay).padStart(2, '0')}/${evYear}`,
+                    timeText: ev.time || '',
+                    title: ev.title
+                });
+            }
+        }
+    });
+
+    if (logChanged) {
+        saveNotifiedLog(log);
+    }
+
+    if (alertsToShow.length === 0) return;
+
+    let modal = document.getElementById('fullscreen-calendar-alert');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fullscreen-calendar-alert';
+        modal.style.cssText = 'position:fixed; inset:0; z-index:10000; background:rgba(15,23,42,0.96); color:#fff; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:24px; text-align:center;';
+        document.body.appendChild(modal);
+    }
+
+    modal.innerHTML = `
+        <div style="max-width:650px; width:100%; background:#1e293b; border:2px solid #f59e0b; border-radius:14px; padding:28px; box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+            <div style="font-size:24px; font-weight:bold; color:#fbbf24; margin-bottom:14px;">📅 RECORDATORIO DEL CALENDARIO</div>
+            <div style="text-align:left; margin-bottom:22px;">
+                ${alertsToShow.map(a => `
+                    <div style="background:#0f172a; border-left:4px solid #38bdf8; padding:12px 16px; border-radius:8px; margin-bottom:10px;">
+                        <div style="font-size:11px; font-weight:bold; color:#38bdf8;">${escapeHtml(a.badge)} • ${escapeHtml(a.dateText)} ${escapeHtml(a.timeText)}</div>
+                        <div style="font-size:16px; font-weight:bold; color:#fff; margin-top:4px;">${escapeHtml(a.title)}</div>
+                    </div>
+                `).join('')}
+            </div>
+            <button type="button" onclick="dismissFullscreenCalendarAlert()" style="background:#f59e0b; color:#0f172a; border:none; padding:12px 28px; border-radius:8px; font-size:15px; font-weight:bold; cursor:pointer;">
+                Entendido, continuar al sistema
+            </button>
+        </div>
+    `;
+    modal.style.display = 'flex';
+}
+
 window.exportBackupJSON = async function () {
     await refreshClientsCache();
     await refreshNotesCache();
@@ -276,7 +810,10 @@ window.exportBackupJSON = async function () {
         exportedAt: new Date().toISOString(),
         lastInvoiceNumber: getInvoiceNumber(),
         clientsData: loadClients(),
-        notesData: loadNotes()
+        notesData: loadNotes(),
+        profiles: cachedProfiles,
+        vehicleStatuses: cachedVehicleStatuses,
+        calendarEvents: cachedCalendarEvents
     };
     const blob = new Blob([JSON.stringify(backupObj, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -316,7 +853,7 @@ async function syncClientsArrayToSupabase(clientsArray, explicitLastInvoiceNumbe
 
         if (!payloadCliente.name) continue;
 
-        if (supabaseClient) {
+        if (typeof supabaseClient !== 'undefined' && supabaseClient) {
             const { data: existing, error: selErr } = await supabaseClient
                 .from('clientes')
                 .select('id, name, invoices')
@@ -383,7 +920,7 @@ window.handleImportBackupFile = async function (event) {
             ? parsed
             : (Array.isArray(parsed.clientsData) ? parsed.clientsData : []);
 
-        if (Array.isArray(parsed.notesData) && supabaseClient) {
+        if (Array.isArray(parsed.notesData) && typeof supabaseClient !== 'undefined' && supabaseClient) {
             for (const n of parsed.notesData) {
                 if (Number(n.id) === 999999) continue;
                 await supabaseClient.from(NOTES_TABLE).upsert([{
@@ -453,6 +990,7 @@ window.migrateOldIndexedDBToSupabase = async function () {
 
 // --- 4. SCREEN NAVIGATION ---
 async function showScreen(screenId) {
+    resetInactivityTimer();
     await refreshClientsCache();
     if (screenId === 'main-menu' || screenId === 'notes-screen') {
         await refreshNotesCache();
@@ -461,7 +999,8 @@ async function showScreen(screenId) {
     screens.forEach(screen => {
         screen.classList.remove('active');
     });
-    document.getElementById(screenId).classList.add('active');
+    const targetScreen = document.getElementById(screenId);
+    if (targetScreen) targetScreen.classList.add('active');
 
     if (screenId === 'main-menu') {
         renderStartupNotesBanner();
@@ -472,11 +1011,17 @@ async function showScreen(screenId) {
     } else if (screenId === 'search-invoices-screen') {
         updateSearchUI();
     } else if (screenId === 'debts-screen') {
+        activeDebtClientId = null;
+        activeDebtMonthKey = null;
         renderDebtsScreen();
     } else if (screenId === 'notes-screen') {
         renderNotesList();
     } else if (screenId === 'archive-screen') {
         renderArchiveScreen();
+    } else if (screenId === 'users-screen') {
+        renderUsersManagementScreen();
+    } else if (screenId === 'calendar-screen') {
+        renderCalendarScreen();
     } else if (screenId === 'monthly-summary-screen') {
         activeGlobalMonthKey = null;
         activeGlobalMonthClientName = null;
@@ -542,10 +1087,11 @@ window.addNewClient = async function () {
     const newClientData = {
         name: name.trim(),
         phone: phone ? phone.replace(/[^0-9]/g, '') : 'N/A',
-        invoices: []
+        invoices: [],
+        inspections: []
     };
 
-    if (supabaseClient) {
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
         const { error } = await supabaseClient
             .from('clientes')
             .insert([newClientData]);
@@ -568,6 +1114,7 @@ function isInvoicePending(inv) {
 }
 
 function renderClientList(targetDiv, forInvoiceSelection = false) {
+    if (!targetDiv) return;
     const clients = loadClients();
     targetDiv.innerHTML = '';
 
@@ -590,13 +1137,17 @@ function renderClientList(targetDiv, forInvoiceSelection = false) {
 
     filteredClients.forEach(client => {
         const pendingInvs = (client.invoices || []).filter(isInvoicePending);
+        const inspCount = getClientInspections(client).length;
         const debtBadge = pendingInvs.length > 0
             ? `<span style="background:#fff3cd; color:#856404; border:1px solid #ffeeba; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:bold; margin-left:8px;">⚠️ Debe ${pendingInvs.length}</span>`
+            : '';
+        const inspBadge = inspCount > 0
+            ? `<span style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:bold; margin-left:6px;">🔍 ${inspCount} Insp.</span>`
             : '';
 
         const item = document.createElement('div');
         item.className = 'client-item';
-        item.innerHTML = `<strong>${escapeHtml(client.name)}</strong> <span>(Phone: ${escapeHtml(client.phone || 'N/A')})</span>${debtBadge}`;
+        item.innerHTML = `<strong>${escapeHtml(client.name)}</strong> <span>(Phone: ${escapeHtml(client.phone || 'N/A')})</span>${debtBadge}${inspBadge}`;
 
         if (forInvoiceSelection === 'pending') {
             item.onclick = () => startPendingInvoiceForClient(client.id);
@@ -624,8 +1175,10 @@ window.openNewInvoiceFlow = function (status = 'paid') {
 };
 
 window.updateSearchUI = function () {
-    const searchType = document.querySelector('input[name="searchType"]:checked').value;
+    const searchTypeEl = document.querySelector('input[name="searchType"]:checked');
+    const searchType = searchTypeEl ? searchTypeEl.value : 'plate';
     const input = document.getElementById('global-invoice-search');
+    if (!input) return;
 
     if (searchType === 'plate') {
         input.placeholder = "Ingrese No. de Placa (Ej. XYZ 123)...";
@@ -639,7 +1192,8 @@ window.updateSearchUI = function () {
 
 window.performGlobalSearch = function () {
     const searchTermRaw = document.getElementById('global-invoice-search').value.toLowerCase().trim();
-    const searchType = document.querySelector('input[name="searchType"]:checked').value;
+    const searchTypeEl = document.querySelector('input[name="searchType"]:checked');
+    const searchType = searchTypeEl ? searchTypeEl.value : 'plate';
     const resultsDiv = document.getElementById('global-search-results');
     resultsDiv.innerHTML = '';
 
@@ -856,7 +1410,6 @@ function updatePaymentStatusBanner() {
 function updateArchiveButtonVisibility() {
     const archiveBtn = document.getElementById('archive-invoice-btn');
     if (!archiveBtn) return;
-    // SOLO aparece al editar un recibo ya guardado (editingInvoiceId !== null)
     if (editingInvoiceId !== null && currentClient) {
         archiveBtn.style.display = 'inline-block';
     } else {
@@ -872,33 +1425,36 @@ function applyDocMode(mode, paymentStatus = 'paid') {
         document.body.classList.add('mode-inspection');
         document.querySelectorAll('.mode-invoice-only').forEach(el => el.style.display = 'none');
         document.querySelectorAll('.mode-inspection-only').forEach(el => el.style.display = 'block');
-        document.getElementById('addItemContainer').style.display = 'none';
-        document.getElementById('descHeaderCol').style.width = '90%';
+        if (document.getElementById('addItemContainer')) document.getElementById('addItemContainer').style.display = 'none';
+        if (document.getElementById('descHeaderCol')) document.getElementById('descHeaderCol').style.width = '90%';
     } else {
         document.body.classList.remove('mode-inspection');
         document.querySelectorAll('.mode-invoice-only').forEach(el => el.style.display = '');
         document.querySelectorAll('.mode-inspection-only').forEach(el => el.style.display = 'none');
-        document.getElementById('addItemContainer').style.display = 'block';
-        document.getElementById('descHeaderCol').style.width = '70%';
+        if (document.getElementById('addItemContainer')) document.getElementById('addItemContainer').style.display = 'block';
+        if (document.getElementById('descHeaderCol')) document.getElementById('descHeaderCol').style.width = '70%';
     }
     updatePaymentStatusBanner();
     updateArchiveButtonVisibility();
+    renderVehicleStageBar();
 }
 
 function resetInvoiceForm() {
     editingInvoiceId = null;
     currentPaymentStatus = 'paid';
-    document.getElementById('addItemForm').reset();
-    customDescriptionInput.style.display = 'none';
-    customDescriptionInput.value = '';
-    customDescriptionInput.style.height = '42px';
-    document.getElementById('inspectionDescInput').value = '';
+    if (document.getElementById('addItemForm')) document.getElementById('addItemForm').reset();
+    if (customDescriptionInput) {
+        customDescriptionInput.style.display = 'none';
+        customDescriptionInput.value = '';
+        customDescriptionInput.style.height = '42px';
+    }
+    if (document.getElementById('inspectionDescInput')) document.getElementById('inspectionDescInput').value = '';
 
-    subtotalDisplay.textContent = '$0.00';
-    taxDisplay.textContent = '$0.00';
-    totalDisplay.textContent = '$0.00';
+    if (subtotalDisplay) subtotalDisplay.textContent = '$0.00';
+    if (taxDisplay) taxDisplay.textContent = '$0.00';
+    if (totalDisplay) totalDisplay.textContent = '$0.00';
 
-    tableBody.innerHTML = '';
+    if (tableBody) tableBody.innerHTML = '';
     itemCounter = 0;
 
     carDetailsInputs.forEach(input => {
@@ -907,12 +1463,16 @@ function resetInvoiceForm() {
         input.readOnly = false;
     });
 
-    customerNameInput.readOnly = false;
+    if (customerNameInput) customerNameInput.readOnly = false;
 
-    warrantyWarranted.checked = false;
-    warrantyNotWarranted.checked = false;
-    warrantyWarranted.disabled = false;
-    warrantyNotWarranted.disabled = false;
+    if (warrantyWarranted) {
+        warrantyWarranted.checked = false;
+        warrantyWarranted.disabled = false;
+    }
+    if (warrantyNotWarranted) {
+        warrantyNotWarranted.checked = false;
+        warrantyNotWarranted.disabled = false;
+    }
     updateArchiveButtonVisibility();
 }
 
@@ -921,12 +1481,13 @@ window.startNewInspection = function () {
     resetInvoiceForm();
     applyDocMode('inspection', 'paid');
 
-    customerNameInput.readOnly = false;
-    invoiceNumberDisplay.textContent = 'INS-' + String(getInvoiceNumber()).padStart(4, '0');
+    if (customerNameInput) customerNameInput.readOnly = false;
+    if (invoiceNumberDisplay) invoiceNumberDisplay.textContent = 'INS-' + String(getInvoiceNumber()).padStart(4, '0');
     if (currentDateInput) currentDateInput.value = getFormattedUSDateTime();
 
     showScreen('invoice-content');
-    document.getElementById('inspectionDescInput').focus();
+    const inspInput = document.getElementById('inspectionDescInput');
+    if (inspInput) inspInput.focus();
 };
 
 window.startPendingInvoiceForClient = function (clientId) {
@@ -948,63 +1509,74 @@ window.startInvoiceForClient = function (clientId, paymentStatus = 'paid') {
 
     const invoiceNumberToDisplay = getInvoiceNumber();
 
-    customerNameInput.value = currentClient.name;
-    customerNameInput.readOnly = false;
+    if (customerNameInput) {
+        customerNameInput.value = currentClient.name;
+        customerNameInput.readOnly = false;
+    }
 
-    customerPhoneInput.value = currentClient.phone === 'N/A' ? '' : currentClient.phone;
-    customerPhoneInput.readOnly = false;
+    if (customerPhoneInput) {
+        customerPhoneInput.value = currentClient.phone === 'N/A' ? '' : currentClient.phone;
+        customerPhoneInput.readOnly = false;
+    }
 
-    invoiceNumberDisplay.textContent = formatInvoiceNumber(invoiceNumberToDisplay);
+    if (invoiceNumberDisplay) invoiceNumberDisplay.textContent = formatInvoiceNumber(invoiceNumberToDisplay);
     if (currentDateInput) currentDateInput.value = getFormattedUSDateTime();
 
     const datalist = document.getElementById('plate-suggestions');
-    datalist.innerHTML = '';
-    currentClientVehiclesMap = {};
+    if (datalist) {
+        datalist.innerHTML = '';
+        currentClientVehiclesMap = {};
 
-    const platesList = [];
-    (currentClient.invoices || []).forEach(inv => {
-        if (isInvoiceArchived(inv)) return;
-        if (inv.carDetails && inv.carDetails.plate) {
-            const plateVal = inv.carDetails.plate.trim().toUpperCase();
-            const cleanPlate = plateVal.replace(/[\s-]/g, '');
+        const platesList = [];
+        (currentClient.invoices || []).forEach(inv => {
+            if (isInvoiceArchived(inv)) return;
+            if (inv.carDetails && inv.carDetails.plate) {
+                const plateVal = inv.carDetails.plate.trim().toUpperCase();
+                const cleanPlate = plateVal.replace(/[\s-]/g, '');
 
-            if (cleanPlate !== '' && !currentClientVehiclesMap[cleanPlate]) {
-                currentClientVehiclesMap[cleanPlate] = inv.carDetails;
-                platesList.push(plateVal);
+                if (cleanPlate !== '' && !currentClientVehiclesMap[cleanPlate]) {
+                    currentClientVehiclesMap[cleanPlate] = inv.carDetails;
+                    platesList.push(plateVal);
+                }
             }
-        }
-    });
+        });
 
-    platesList.sort(compareAlphaAZ).forEach(plateVal => {
-        const option = document.createElement('option');
-        option.value = plateVal;
-        datalist.appendChild(option);
-    });
+        platesList.sort(compareAlphaAZ).forEach(plateVal => {
+            const option = document.createElement('option');
+            option.value = plateVal;
+            datalist.appendChild(option);
+        });
+    }
 
     showScreen('invoice-content');
 };
 
-document.getElementById('car-plate').addEventListener('input', function () {
-    const val = this.value.trim().toUpperCase().replace(/[\s-]/g, '');
-    if (currentClientVehiclesMap[val]) {
-        const vDetails = currentClientVehiclesMap[val];
-        document.getElementById('car-year').value = vDetails.year || '';
-        document.getElementById('car-make').value = vDetails.make || '';
-        document.getElementById('car-model').value = vDetails.model || '';
-        document.getElementById('car-vin').value = vDetails.vin || '';
-    }
-});
+if (carPlateInput) {
+    carPlateInput.addEventListener('input', function () {
+        const val = this.value.trim().toUpperCase().replace(/[\s-]/g, '');
+        if (currentClientVehiclesMap[val]) {
+            const vDetails = currentClientVehiclesMap[val];
+            if (document.getElementById('car-year')) document.getElementById('car-year').value = vDetails.year || '';
+            if (document.getElementById('car-make')) document.getElementById('car-make').value = vDetails.make || '';
+            if (document.getElementById('car-model')) document.getElementById('car-model').value = vDetails.model || '';
+            if (carVinInput) carVinInput.value = vDetails.vin || '';
+        }
+        renderVehicleStageBar();
+    });
+}
 
 window.addInspectionRow = function () {
     const input = document.getElementById('inspectionDescInput');
-    const desc = input.value.trim();
+    const desc = input ? input.value.trim() : '';
     if (!desc) {
         alert("Please enter an inspection description.");
         return;
     }
     addItem(desc, 0, false);
-    input.value = '';
-    input.focus();
+    if (input) {
+        input.value = '';
+        input.focus();
+    }
 };
 
 window.editSavedInvoice = function () {
@@ -1016,26 +1588,30 @@ window.editSavedInvoice = function () {
     editingInvoiceId = currentlyViewedInvoice.id;
     updateArchiveButtonVisibility();
 
-    invoiceNumberDisplay.textContent = formatInvoiceNumber(editingInvoiceId);
+    if (invoiceNumberDisplay) invoiceNumberDisplay.textContent = formatInvoiceNumber(editingInvoiceId);
     if (currentDateInput) {
         currentDateInput.value = normalizeDateStringToUS(currentlyViewedInvoice.date);
     }
 
-    document.getElementById('car-year').value = currentlyViewedInvoice.carDetails.year || '';
-    document.getElementById('car-make').value = currentlyViewedInvoice.carDetails.make || '';
-    document.getElementById('car-model').value = currentlyViewedInvoice.carDetails.model || '';
-    document.getElementById('car-mileage').value = currentlyViewedInvoice.carDetails.mileage || '';
-    carPlateInput.value = currentlyViewedInvoice.carDetails.plate || '';
-    carVinInput.value = currentlyViewedInvoice.carDetails.vin || '';
+    if (document.getElementById('car-year')) document.getElementById('car-year').value = currentlyViewedInvoice.carDetails.year || '';
+    if (document.getElementById('car-make')) document.getElementById('car-make').value = currentlyViewedInvoice.carDetails.make || '';
+    if (document.getElementById('car-model')) document.getElementById('car-model').value = currentlyViewedInvoice.carDetails.model || '';
+    if (document.getElementById('car-mileage')) document.getElementById('car-mileage').value = currentlyViewedInvoice.carDetails.mileage || '';
+    if (carPlateInput) carPlateInput.value = currentlyViewedInvoice.carDetails.plate || '';
+    if (carVinInput) carVinInput.value = currentlyViewedInvoice.carDetails.vin || '';
 
-    customerNameInput.value = currentlyViewedInvoice.customerName || '';
-    customerNameInput.readOnly = false;
-    customerPhoneInput.value = currentlyViewedInvoice.customerPhone || '';
-    customerPhoneInput.readOnly = false;
-    customerLicenseInput.value = currentlyViewedInvoice.customerLicense || '';
+    if (customerNameInput) {
+        customerNameInput.value = currentlyViewedInvoice.customerName || '';
+        customerNameInput.readOnly = false;
+    }
+    if (customerPhoneInput) {
+        customerPhoneInput.value = currentlyViewedInvoice.customerPhone || '';
+        customerPhoneInput.readOnly = false;
+    }
+    if (customerLicenseInput) customerLicenseInput.value = currentlyViewedInvoice.customerLicense || '';
 
-    warrantyWarranted.checked = (currentlyViewedInvoice.warranty === 'Warranted');
-    warrantyNotWarranted.checked = (currentlyViewedInvoice.warranty === 'Not Warranted');
+    if (warrantyWarranted) warrantyWarranted.checked = (currentlyViewedInvoice.warranty === 'Warranted');
+    if (warrantyNotWarranted) warrantyNotWarranted.checked = (currentlyViewedInvoice.warranty === 'Not Warranted');
 
     (currentlyViewedInvoice.items || []).forEach(item => {
         const costVal = parseFloat(String(item.cost || '0').replace(/[^0-9.-]+/g, "")) || 0;
@@ -1045,7 +1621,6 @@ window.editSavedInvoice = function () {
     showScreen('invoice-content');
 };
 
-// MANDAR RECIBO A ARCHIVO (SOLO AL EDITAR UN RECIBO YA GUARDADO)
 window.archiveCurrentInvoice = async function () {
     if (editingInvoiceId === null || !currentClient) return;
 
@@ -1074,7 +1649,7 @@ window.archiveCurrentInvoice = async function () {
         return inv;
     });
 
-    if (supabaseClient) {
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
         const { error } = await supabaseClient
             .from('clientes')
             .update({ invoices: updatedInvoices })
@@ -1125,7 +1700,7 @@ window.restoreArchivedInvoice = async function () {
         return inv;
     });
 
-    if (supabaseClient) {
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
         const { error } = await supabaseClient
             .from('clientes')
             .update({ invoices: updatedInvoices })
@@ -1147,11 +1722,90 @@ window.restoreArchivedInvoice = async function () {
     showScreen('archive-screen');
 };
 
+function getClientInspections(client) {
+    if (!client) return [];
+    const fromArray = Array.isArray(client.inspections) ? client.inspections : [];
+    const fromInvoices = (client.invoices || []).filter(inv => inv.docMode === 'inspection' && !isInvoiceArchived(inv));
+    const map = new Map();
+    [...fromInvoices, ...fromArray].forEach(item => {
+        map.set(String(item.id), item);
+    });
+    return Array.from(map.values());
+}
+
+async function saveInspectionForClient(clientNameInput, phoneInput, carDetails, items, dateStr, inspectionId) {
+    const cleanName = (clientNameInput || '').trim() || 'Cliente sin nombre';
+    const cleanPhone = (phoneInput || '').trim() || 'N/A';
+
+    const inspectionRecord = {
+        id: inspectionId,
+        docMode: 'inspection',
+        date: dateStr,
+        customerName: cleanName,
+        customerPhone: cleanPhone,
+        carDetails,
+        items,
+        totalDue: 'INSPECTION'
+    };
+
+    let clients = loadClients();
+    let targetClient = clients.find(c => c.name.trim().toLowerCase() === cleanName.toLowerCase());
+
+    if (!targetClient && typeof supabaseClient !== 'undefined' && supabaseClient) {
+        const { data: inserted, error: insErr } = await supabaseClient
+            .from('clientes')
+            .insert([{
+                name: cleanName,
+                phone: cleanPhone,
+                invoices: [inspectionRecord],
+                inspections: [inspectionRecord]
+            }])
+            .select()
+            .single();
+
+        if (!insErr && inserted) {
+            await refreshClientsCache();
+            return inserted;
+        }
+    }
+
+    if (targetClient) {
+        const existingInsp = Array.isArray(targetClient.inspections) ? [...targetClient.inspections] : [];
+        const idxInsp = existingInsp.findIndex(x => String(x.id) === String(inspectionId));
+        if (idxInsp >= 0) existingInsp[idxInsp] = inspectionRecord;
+        else existingInsp.unshift(inspectionRecord);
+
+        const existingInvs = Array.isArray(targetClient.invoices) ? [...targetClient.invoices] : [];
+        const idxInv = existingInvs.findIndex(x => String(x.id) === String(inspectionId));
+        if (idxInv >= 0) existingInvs[idxInv] = inspectionRecord;
+        else existingInvs.unshift(inspectionRecord);
+
+        if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+            await supabaseClient
+                .from('clientes')
+                .update({
+                    inspections: existingInsp,
+                    invoices: existingInvs,
+                    phone: targetClient.phone && targetClient.phone !== 'N/A' ? targetClient.phone : cleanPhone
+                })
+                .eq('id', targetClient.id);
+        } else {
+            targetClient.inspections = existingInsp;
+            targetClient.invoices = existingInvs;
+            cachedClients = clients;
+        }
+        await refreshClientsCache();
+        return targetClient;
+    }
+
+    return null;
+}
+
 let isSaving = false;
 window.saveInvoice = async function (shouldPrint = true) {
     if (isSaving) return;
 
-    if (tableBody.children.length === 0) {
+    if (!tableBody || tableBody.children.length === 0) {
         alert("Please add at least one item before saving.");
         return;
     }
@@ -1164,14 +1818,14 @@ window.saveInvoice = async function (shouldPrint = true) {
     isSaving = true;
     const btnOnly = document.getElementById('save-only-invoice-btn');
     const btnPrint = document.getElementById('save-invoice-btn');
-    btnOnly.disabled = true;
-    btnPrint.disabled = true;
+    if (btnOnly) btnOnly.disabled = true;
+    if (btnPrint) btnPrint.disabled = true;
 
     try {
         const invoiceIdToSave = editingInvoiceId !== null ? editingInvoiceId : getInvoiceNumber();
         const rawDateVal = currentDateInput ? currentDateInput.value.trim() : '';
         const saveDate = rawDateVal !== '' ? normalizeDateStringToUS(rawDateVal) : getFormattedUSDateTime();
-        const clientNameToSave = customerNameInput.value.trim() || (currentClient ? currentClient.name : 'Inspection Client');
+        const clientNameToSave = (customerNameInput && customerNameInput.value.trim()) || (currentClient ? currentClient.name : 'Inspection Client');
 
         const statusLabelText = currentPaymentStatus === 'pending' ? ' [PENDIENTE / DEBE]' : '';
         const actionText = shouldPrint ? "saving, printing, and completing" : "saving";
@@ -1181,31 +1835,16 @@ window.saveInvoice = async function (shouldPrint = true) {
 
         const wasArchived = editingInvoiceId !== null && currentlyViewedInvoice && isInvoiceArchived(currentlyViewedInvoice);
 
-        const invoiceData = {
-            id: invoiceIdToSave,
-            docMode: currentDocMode,
-            paymentStatus: currentDocMode === 'invoice' ? currentPaymentStatus : 'paid',
-            archived: wasArchived ? true : false,
-            date: saveDate,
-            customerName: clientNameToSave,
-            customerPhone: customerPhoneInput.value,
-            customerLicense: customerLicenseInput.value,
-            carDetails: {
-                year: document.getElementById('car-year').value,
-                make: document.getElementById('car-make').value,
-                model: document.getElementById('car-model').value,
-                mileage: document.getElementById('car-mileage').value,
-                plate: carPlateInput.value,
-                vin: carVinInput.value
-            },
-            items: [],
-            subtotal: currentDocMode === 'invoice' ? subtotalDisplay.textContent : '$0.00',
-            tax: currentDocMode === 'invoice' ? taxDisplay.textContent : '$0.00',
-            totalDue: currentDocMode === 'invoice' ? totalDisplay.textContent : 'INSPECTION',
-            warranty: warrantyWarranted.checked ? 'Warranted' :
-                warrantyNotWarranted.checked ? 'Not Warranted' : 'Unspecified'
+        const carDetailsObj = {
+            year: document.getElementById('car-year') ? document.getElementById('car-year').value : '',
+            make: document.getElementById('car-make') ? document.getElementById('car-make').value : '',
+            model: document.getElementById('car-model') ? document.getElementById('car-model').value : '',
+            mileage: document.getElementById('car-mileage') ? document.getElementById('car-mileage').value : '',
+            plate: carPlateInput ? carPlateInput.value : '',
+            vin: carVinInput ? carVinInput.value : ''
         };
 
+        const parsedItems = [];
         tableBody.querySelectorAll('tr').forEach(row => {
             const costFloat = parseFloat(row.getAttribute('data-total')) || 0;
             const isTaxable = row.getAttribute('data-taxable') === 'true';
@@ -1215,15 +1854,44 @@ window.saveInvoice = async function (shouldPrint = true) {
                 ? editableArea.innerText.trim()
                 : (descCell.getAttribute('data-raw-desc') || descCell.textContent.replace('[TAX]', '').trim());
 
-            invoiceData.items.push({
+            parsedItems.push({
                 description: rawDesc,
                 cost: formatPrice(costFloat),
                 taxable: isTaxable
             });
         });
 
+        const invoiceData = {
+            id: invoiceIdToSave,
+            docMode: currentDocMode,
+            paymentStatus: currentDocMode === 'invoice' ? currentPaymentStatus : 'paid',
+            archived: wasArchived ? true : false,
+            date: saveDate,
+            customerName: clientNameToSave,
+            customerPhone: customerPhoneInput ? customerPhoneInput.value : '',
+            customerLicense: customerLicenseInput ? customerLicenseInput.value : '',
+            carDetails: carDetailsObj,
+            items: parsedItems,
+            subtotal: currentDocMode === 'invoice' && subtotalDisplay ? subtotalDisplay.textContent : '$0.00',
+            tax: currentDocMode === 'invoice' && taxDisplay ? taxDisplay.textContent : '$0.00',
+            totalDue: currentDocMode === 'invoice' && totalDisplay ? totalDisplay.textContent : 'INSPECTION',
+            warranty: (warrantyWarranted && warrantyWarranted.checked) ? 'Warranted' :
+                (warrantyNotWarranted && warrantyNotWarranted.checked) ? 'Not Warranted' : 'Unspecified'
+        };
+
+        if (currentDocMode === 'inspection') {
+            await saveInspectionForClient(
+                clientNameToSave,
+                customerPhoneInput ? customerPhoneInput.value : '',
+                carDetailsObj,
+                parsedItems,
+                saveDate,
+                invoiceIdToSave
+            );
+        }
+
         let clients = loadClients();
-        if (currentClient) {
+        if (currentClient && currentDocMode !== 'inspection') {
             const clientIndex = clients.findIndex(c => c.id === currentClient.id);
             if (clientIndex !== -1) {
                 let updatedInvoices = clients[clientIndex].invoices || [];
@@ -1244,13 +1912,13 @@ window.saveInvoice = async function (shouldPrint = true) {
                     }
                 }
 
-                if (supabaseClient) {
+                if (typeof supabaseClient !== 'undefined' && supabaseClient) {
                     const { error: clientUpdateErr } = await supabaseClient
                         .from('clientes')
                         .update({
                             name: clientNameToSave,
                             invoices: updatedInvoices,
-                            phone: customerPhoneInput.value || clients[clientIndex].phone
+                            phone: (customerPhoneInput && customerPhoneInput.value) || clients[clientIndex].phone
                         })
                         .eq('id', currentClient.id);
 
@@ -1289,8 +1957,8 @@ window.saveInvoice = async function (shouldPrint = true) {
         showScreen('main-menu');
     } finally {
         isSaving = false;
-        btnOnly.disabled = false;
-        btnPrint.disabled = false;
+        if (btnOnly) btnOnly.disabled = false;
+        if (btnPrint) btnPrint.disabled = false;
     }
 };
 
@@ -1305,7 +1973,7 @@ window.cancelInvoice = function () {
     }
 };
 
-// --- 8. MONTHLY BREAKDOWN, DEBTS, ARCHIVE & INVOICE HISTORY ---
+// --- 8. MONTHLY BREAKDOWN, DEBTS (WITH PARTIAL PAYMENTS + TIMESTAMPS), ARCHIVE & HISTORY ---
 function parseInvoiceDateObj(dateStr) {
     if (!dateStr) return null;
     const normalized = normalizeDateStringToUS(dateStr);
@@ -1348,19 +2016,27 @@ function parseMoneyNumber(val) {
     return isNaN(num) ? 0 : num;
 }
 
+function getInvoiceRemainingBalance(inv) {
+    const originalTotal = parseMoneyNumber(inv.totalDue);
+    const paidSoFar = parseMoneyNumber(inv.paidAmount || 0);
+    return Math.max(0, Number((originalTotal - paidSoFar).toFixed(2)));
+}
+
 window.switchClientHistoryTab = function (tabName) {
     const vehiclesTabBtn = document.getElementById('tab-client-vehicles');
     const monthlyTabBtn = document.getElementById('tab-client-monthly');
     const debtsTabBtn = document.getElementById('tab-client-debts');
+    const inspectionsTabBtn = document.getElementById('tab-client-inspections');
 
     const vehiclesPanel = document.getElementById('client-vehicles-panel');
     const monthlyPanel = document.getElementById('client-monthly-panel');
     const debtsPanel = document.getElementById('client-debts-panel');
+    const inspectionsPanel = document.getElementById('client-inspections-panel');
 
-    [vehiclesTabBtn, monthlyTabBtn, debtsTabBtn].forEach(btn => {
+    [vehiclesTabBtn, monthlyTabBtn, debtsTabBtn, inspectionsTabBtn].forEach(btn => {
         if (btn) btn.classList.remove('active-tab');
     });
-    [vehiclesPanel, monthlyPanel, debtsPanel].forEach(panel => {
+    [vehiclesPanel, monthlyPanel, debtsPanel, inspectionsPanel].forEach(panel => {
         if (panel) panel.style.display = 'none';
     });
 
@@ -1370,10 +2046,59 @@ window.switchClientHistoryTab = function (tabName) {
     } else if (tabName === 'debts') {
         if (debtsTabBtn) debtsTabBtn.classList.add('active-tab');
         if (debtsPanel) debtsPanel.style.display = 'block';
+    } else if (tabName === 'inspections') {
+        if (inspectionsTabBtn) inspectionsTabBtn.classList.add('active-tab');
+        if (inspectionsPanel) inspectionsPanel.style.display = 'block';
     } else {
         if (vehiclesTabBtn) vehiclesTabBtn.classList.add('active-tab');
         if (vehiclesPanel) vehiclesPanel.style.display = 'block';
     }
+};
+
+function renderClientInspectionsSection(client) {
+    const container = document.getElementById('client-inspections-list');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const list = getClientInspections(client);
+    if (list.length === 0) {
+        container.innerHTML = '<p style="text-align:center; color:#777; padding:15px;">No hay inspecciones guardadas para este cliente.</p>';
+        return;
+    }
+
+    list.forEach(insp => {
+        const carStr = insp.carDetails
+            ? `${insp.carDetails.year || ''} ${insp.carDetails.make || ''} ${insp.carDetails.model || ''} • Placa: ${insp.carDetails.plate || 'N/A'}`.trim()
+            : '';
+        const itemsHtml = (insp.items || []).map(it => `<li>${escapeHtml(it.description).replace(/\n/g, '<br>')}</li>`).join('');
+
+        const card = document.createElement('div');
+        card.className = 'month-group-card';
+        card.innerHTML = `
+            <div class="month-group-header">
+                <div>
+                    <strong>🔍 ${formatInvoiceFolio(insp)}</strong>
+                    <span class="month-badge">${escapeHtml(normalizeDateStringToUS(insp.date))}</span>
+                </div>
+                <button type="button" class="btn-invoice-link" onclick="openInspectionById(${client.id}, ${insp.id})">Ver Inspección</button>
+            </div>
+            <div style="padding:10px 14px; font-size:12px;">
+                <div style="color:#475569; margin-bottom:6px;">🚗 ${escapeHtml(carStr)}</div>
+                <ul style="padding-left:18px; color:#1e293b;">${itemsHtml}</ul>
+            </div>
+        `;
+        container.appendChild(card);
+    });
+}
+
+window.openInspectionById = function (clientId, inspectionId) {
+    const clients = loadClients();
+    const client = clients.find(c => Number(c.id) === Number(clientId));
+    if (!client) return;
+    const insp = getClientInspections(client).find(i => Number(i.id) === Number(inspectionId));
+    if (!insp) return;
+    currentClient = client;
+    viewSavedInvoice(insp, 'client-history-screen');
 };
 
 function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null, includeArchived = false) {
@@ -1403,9 +2128,10 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null, in
 
         const invMoney = parseMoneyNumber(inv.totalDue);
         const isPending = isInvoicePending(inv);
+        const remainingDebt = isPending ? getInvoiceRemainingBalance(inv) : 0;
         groups[info.key].totalMoney += invMoney;
         if (isPending) {
-            groups[info.key].unpaidMoney += invMoney;
+            groups[info.key].unpaidMoney += remainingDebt;
         }
         groups[info.key].totalWorks += 1;
         groups[info.key].entries.push({ clientName, clientId, inv });
@@ -1422,7 +2148,7 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null, in
 
         groups[info.key].clientsMap[clientName].totalMoney += invMoney;
         if (isPending) {
-            groups[info.key].clientsMap[clientName].unpaidMoney += invMoney;
+            groups[info.key].clientsMap[clientName].unpaidMoney += remainingDebt;
         }
         groups[info.key].clientsMap[clientName].totalWorks += 1;
 
@@ -1441,7 +2167,7 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null, in
 
         groups[info.key].clientsMap[clientName].platesMap[plate].totalMoney += invMoney;
         if (isPending) {
-            groups[info.key].clientsMap[clientName].platesMap[plate].unpaidMoney += invMoney;
+            groups[info.key].clientsMap[clientName].platesMap[plate].unpaidMoney += remainingDebt;
         }
         groups[info.key].clientsMap[clientName].platesMap[plate].invoices.push(inv);
     });
@@ -1449,7 +2175,6 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null, in
     return Object.values(groups).sort((a, b) => b.sortVal - a.sortVal);
 }
 
-// PANTALLA DE ARCHIVO POR MES
 window.selectArchiveMonth = function (monthKey) {
     activeArchiveMonthKey = monthKey;
     renderArchiveScreen();
@@ -1563,7 +2288,6 @@ window.renderArchiveScreen = function () {
     container.appendChild(listCard);
 };
 
-// FUNCIONES NAVEGACIÓN MENÚ GENERAL (TRABAJOS POR MES)
 window.selectGlobalMonth = function (monthKey) {
     activeGlobalMonthKey = monthKey;
     activeGlobalMonthClientName = null;
@@ -1705,1485 +2429,5 @@ window.renderGlobalMonthlySummary = function () {
             <div>
                 <strong>👤 ${escapeHtml(selectedClientGroup.clientName)}</strong>
                 <span class="month-badge">${escapeHtml(selectedMonth.label)} • ${selectedClientGroup.totalWorks} trabajo(s)</span>
-                <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda: ${formatPrice(selectedClientGroup.unpaidMoney)}</span>
-            </div>
-            <div style="font-weight:bold; color:#28a745;">Total: ${formatPrice(selectedClientGroup.totalMoney)}</div>
-        `;
-        container.appendChild(topBar);
-
-        const platesWrap = document.createElement('div');
-        platesWrap.className = 'month-buttons-grid';
-
-        platesList.forEach(pGroup => {
-            const card = document.createElement('div');
-            card.className = 'month-select-btn';
-            card.style.cursor = 'pointer';
-            card.onclick = () => selectGlobalPlate(pGroup.plate);
-            card.innerHTML = `
-                <div class="month-btn-title" style="color:#d9534f;">🚗 Placa: ${escapeHtml(pGroup.plate)}</div>
-                <div style="font-size:12px; color:#444; margin-top:3px;">${escapeHtml(pGroup.carName || 'Vehículo')}</div>
-                <div class="month-btn-meta">${pGroup.invoices.length} trabajo(s) ${pGroup.unpaidMoney > 0 ? `• <span style="color:#dc3545; font-weight:bold;">Debe: ${formatPrice(pGroup.unpaidMoney)}</span>` : ''}</div>
-                <div class="month-btn-total">${formatPrice(pGroup.totalMoney)}</div>
-            `;
-            platesWrap.appendChild(card);
-        });
-        container.appendChild(platesWrap);
-        return;
-    }
-
-    const selectedPlateGroup = platesList.find(p => p.plate === activeGlobalPlate) || platesList[0];
-
-    const topBar = document.createElement('div');
-    topBar.className = 'drilldown-header';
-    topBar.innerHTML = `
-        <button type="button" class="drill-back-btn" onclick="backToGlobalPlates()">← Placas de ${escapeHtml(selectedClientGroup.clientName)}</button>
-        <div>
-            <strong>🚗 Placa: ${escapeHtml(selectedPlateGroup.plate)}</strong>
-            <span class="month-badge">${selectedPlateGroup.invoices.length} trabajo(s)</span>
-            <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda: ${formatPrice(selectedPlateGroup.unpaidMoney)}</span>
-        </div>
-        <div style="font-weight:bold; color:#28a745;">Total: ${formatPrice(selectedPlateGroup.totalMoney)}</div>
-    `;
-    container.appendChild(topBar);
-
-    const worksCard = document.createElement('div');
-    worksCard.className = 'month-group-card';
-    const worksBody = document.createElement('div');
-    worksBody.className = 'month-group-body';
-
-    selectedPlateGroup.invoices.forEach(inv => {
-        const items = inv.items || [];
-        const worksText = items.map(it => `• ${escapeHtml(it.description).replace(/\n/g, '<br>')} — <strong>${escapeHtml(it.cost || '')}</strong>`).join('<br>') || 'Sin detalle';
-        const pending = isInvoicePending(inv);
-
-        const row = document.createElement('div');
-        row.className = 'month-work-row';
-        row.onclick = () => openInvoiceFromGlobalMonth(selectedClientGroup.clientName, inv.id);
-        row.innerHTML = `
-            <div style="flex:1;">
-                <div style="font-weight:bold; color:#222;">
-                    ${formatInvoiceFolio(inv)} — ${escapeHtml(normalizeDateStringToUS(inv.date))}
-                    ${pending ? '<span style="color:#dc3545; font-weight:bold; font-size:11px;">[PENDIENTE]</span>' : '<span style="color:#28a745; font-weight:bold; font-size:11px;">[PAGADA]</span>'}
-                </div>
-                <div style="font-size:12px; color:#333; margin-top:5px;">${worksText}</div>
-            </div>
-            <div style="text-align:right; font-weight:bold; color:${pending ? '#dc3545' : '#28a745'}; min-width:85px;">
-                ${escapeHtml(inv.totalDue || '$0.00')}
-            </div>
-        `;
-        worksBody.appendChild(row);
-    });
-
-    worksCard.appendChild(worksBody);
-    container.appendChild(worksCard);
-};
-
-window.selectClientMonth = function (monthKey) {
-    activeClientMonthKey = monthKey;
-    activeClientPlate = null;
-    if (currentClient && currentClient.id) {
-        const freshClient = loadClients().find(c => c.id === currentClient.id) || currentClient;
-        renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
-    }
-};
-
-window.backToClientMonths = function () {
-    activeClientMonthKey = null;
-    activeClientPlate = null;
-    if (currentClient && currentClient.id) {
-        const freshClient = loadClients().find(c => c.id === currentClient.id) || currentClient;
-        renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
-    }
-};
-
-window.selectClientPlate = function (plate) {
-    activeClientPlate = plate;
-    if (currentClient && currentClient.id) {
-        const freshClient = loadClients().find(c => c.id === currentClient.id) || currentClient;
-        renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
-    }
-};
-
-window.backToClientPlates = function () {
-    activeClientPlate = null;
-    if (currentClient && currentClient.id) {
-        const freshClient = loadClients().find(c => c.id === currentClient.id) || currentClient;
-        renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
-    }
-};
-
-function renderClientMonthlyBreakdown(client, invoices) {
-    const container = document.getElementById('client-monthly-list');
-    if (!container) return;
-    container.innerHTML = '';
-
-    const activeInvoices = (invoices || []).filter(inv => !isInvoiceArchived(inv));
-
-    if (activeInvoices.length === 0) {
-        container.innerHTML = '<p style="text-align:center; color:#777; padding:15px;">No hay trabajos registrados para agrupar por mes.</p>';
-        return;
-    }
-
-    const sortedMonths = buildMonthGroupsFromInvoices(activeInvoices, client.name, false);
-
-    if (!activeClientMonthKey) {
-        const grid = document.createElement('div');
-        grid.className = 'month-buttons-grid';
-
-        sortedMonths.forEach(m => {
-            const debtText = m.unpaidMoney > 0
-                ? `<div style="font-size:12px; color:#dc3545; font-weight:bold; margin-top:3px;">Deuda del mes: ${formatPrice(m.unpaidMoney)}</div>`
-                : `<div style="font-size:12px; color:#28a745; margin-top:3px;">Sin deuda en el mes</div>`;
-            const btn = document.createElement('button');
-            btn.type = "button";
-            btn.className = 'month-select-btn';
-            btn.onclick = () => selectClientMonth(m.key);
-            btn.innerHTML = `
-                <div class="month-btn-title">📅 ${escapeHtml(m.label)}</div>
-                <div class="month-btn-meta">${m.totalWorks} trabajo(s)</div>
-                ${debtText}
-                <div class="month-btn-total">${formatPrice(m.totalMoney)}</div>
-            `;
-            grid.appendChild(btn);
-        });
-
-        container.appendChild(grid);
-        return;
-    }
-
-    const selectedMonth = sortedMonths.find(m => m.key === activeClientMonthKey) || sortedMonths[0];
-    const clientGroup = Object.values(selectedMonth.clientsMap)[0];
-    const platesList = Object.values(clientGroup.platesMap).sort((a, b) => compareAlphaAZ(a.plate, b.plate));
-
-    if (!activeClientPlate) {
-        const topBar = document.createElement('div');
-        topBar.className = 'drilldown-header';
-        topBar.innerHTML = `
-            <button type="button" class="drill-back-btn" onclick="backToClientMonths()">← Todos los Meses</button>
-            <div>
-                <strong>📅 ${escapeHtml(selectedMonth.label)}</strong>
-                <span class="month-badge">${selectedMonth.totalWorks} trabajo(s)</span>
-                <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda del mes: ${formatPrice(selectedMonth.unpaidMoney)}</span>
-            </div>
-            <div style="font-weight:bold; color:#007bff;">Total: ${formatPrice(selectedMonth.totalMoney)}</div>
-        `;
-        container.appendChild(topBar);
-
-        const platesGrid = document.createElement('div');
-        platesGrid.className = 'month-buttons-grid';
-
-        platesList.forEach(pGroup => {
-            const card = document.createElement('div');
-            card.className = 'month-select-btn';
-            card.style.cursor = 'pointer';
-            card.onclick = () => selectClientPlate(pGroup.plate);
-            card.innerHTML = `
-                <div class="month-btn-title" style="color:#d9534f;">🚗 Placa: ${escapeHtml(pGroup.plate)}</div>
-                <div style="font-size:12px; color:#444; margin-top:3px;">${escapeHtml(pGroup.carName || 'Vehículo')}</div>
-                <div class="month-btn-meta">${pGroup.invoices.length} trabajo(s) ${pGroup.unpaidMoney > 0 ? `• <span style="color:#dc3545; font-weight:bold;">Debe: ${formatPrice(pGroup.unpaidMoney)}</span>` : ''}</div>
-                <div class="month-btn-total">${formatPrice(pGroup.totalMoney)}</div>
-            `;
-            platesGrid.appendChild(card);
-        });
-
-        container.appendChild(platesGrid);
-        return;
-    }
-
-    const selectedPlateGroup = platesList.find(p => p.plate === activeClientPlate) || platesList[0];
-
-    const topBar = document.createElement('div');
-    topBar.className = 'drilldown-header';
-    topBar.innerHTML = `
-        <button type="button" class="drill-back-btn" onclick="backToClientPlates()">← Placas de ${escapeHtml(selectedMonth.label)}</button>
-        <div>
-            <strong>🚗 Placa: ${escapeHtml(selectedPlateGroup.plate)}</strong>
-            <span class="month-badge">${selectedPlateGroup.invoices.length} trabajo(s)</span>
-            <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda: ${formatPrice(selectedPlateGroup.unpaidMoney)}</span>
-        </div>
-        <div style="font-weight:bold; color:#28a745;">Total: ${formatPrice(selectedPlateGroup.totalMoney)}</div>
-    `;
-    container.appendChild(topBar);
-
-    const card = document.createElement('div');
-    card.className = 'month-group-card';
-    const body = document.createElement('div');
-    body.className = 'month-group-body';
-
-    selectedPlateGroup.invoices.forEach(inv => {
-        const pending = isInvoicePending(inv);
-        const itemsDesc = (inv.items || []).map(it => `• ${escapeHtml(it.description).replace(/\n/g, '<br>')} — <strong>${escapeHtml(it.cost || '')}</strong>`).join('<br>') || 'Sin detalle';
-
-        const row = document.createElement('div');
-        row.className = 'month-work-row';
-        row.onclick = () => viewSavedInvoiceFromClientMonth(inv.id, client.id);
-        row.innerHTML = `
-            <div style="flex: 1;">
-                <div style="font-weight:bold; color:#222;">
-                    ${formatInvoiceFolio(inv)} — ${escapeHtml(normalizeDateStringToUS(inv.date))}
-                    ${pending ? '<span style="color:#dc3545; font-weight:bold; font-size:11px;">[PENDIENTE]</span>' : '<span style="color:#28a745; font-weight:bold; font-size:11px;">[PAGADA]</span>'}
-                </div>
-                <div style="font-size:12px; color:#333; margin-top:4px;">${itemsDesc}</div>
-            </div>
-            <div style="text-align:right; font-weight:bold; color:${pending ? '#dc3545' : '#28a745'}; min-width:85px;">
-                ${escapeHtml(inv.totalDue || '$0.00')}
-            </div>
-        `;
-        body.appendChild(row);
-    });
-
-    card.appendChild(body);
-    container.appendChild(card);
-}
-
-window.viewSavedInvoiceFromClientMonth = function (invoiceId, clientId) {
-    const clients = loadClients();
-    const client = clients.find(c => c.id === clientId);
-    if (client) {
-        currentClient = client;
-        const inv = (client.invoices || []).find(i => i.id === invoiceId);
-        if (inv) {
-            viewSavedInvoice(inv, 'client-history-screen');
-        }
-    }
-};
-
-// DEUDAS DENTRO DEL CLIENTE: AGRUPADAS POR PLACA (A-Z) CON BOTÓN DE INVOICE
-function renderClientDebtsSection(client, invoices) {
-    const container = document.getElementById('client-debts-list');
-    if (!container) return;
-    container.innerHTML = '';
-
-    const pendingInvoices = (invoices || []).filter(isInvoicePending);
-    if (pendingInvoices.length === 0) {
-        container.innerHTML = '<p style="text-align:center; color:#28a745; font-weight:bold; padding:15px;">✅ Este cliente no tiene trabajos o facturas pendientes por pagar.</p>';
-        return;
-    }
-
-    let totalJobsOwed = pendingInvoices.length;
-    let totalMoneyOwed = 0;
-    let platesMap = {};
-
-    pendingInvoices.forEach(inv => {
-        const invMoney = parseMoneyNumber(inv.totalDue);
-        totalMoneyOwed += invMoney;
-
-        const rawPlate = inv.carDetails && inv.carDetails.plate ? inv.carDetails.plate.trim().toUpperCase() : 'SIN PLACA';
-        const carModelStr = inv.carDetails ? `${inv.carDetails.year || ''} ${inv.carDetails.make || ''} ${inv.carDetails.model || ''}`.trim() : 'Vehículo Desconocido';
-
-        if (!platesMap[rawPlate]) {
-            platesMap[rawPlate] = {
-                plate: rawPlate,
-                carModel: carModelStr,
-                totalPlateDebt: 0,
-                invoices: []
-            };
-        }
-
-        platesMap[rawPlate].totalPlateDebt += invMoney;
-        platesMap[rawPlate].invoices.push(inv);
-    });
-
-    const summaryBox = document.createElement('div');
-    summaryBox.className = 'debt-summary-banner';
-    summaryBox.innerHTML = `
-        <div><strong>Facturas pendientes que debe:</strong> ${totalJobsOwed} factura(s)</div>
-        <div><strong>Monto total pendiente:</strong> <span style="color:#dc3545; font-size:15px;">${formatPrice(totalMoneyOwed)}</span></div>
-    `;
-    container.appendChild(summaryBox);
-
-    const sortedPlates = Object.values(platesMap).sort((a, b) => compareAlphaAZ(a.plate, b.plate));
-
-    sortedPlates.forEach(pGroup => {
-        const plateBox = document.createElement('div');
-        plateBox.className = 'debt-plate-box';
-
-        const invoicesHtml = pGroup.invoices.map(inv => `
-            <div class="debt-invoice-row">
-                <div class="debt-invoice-left">
-                    <button type="button" class="btn-invoice-link" onclick="openInvoiceFromDebts(${client.id}, ${inv.id})">
-                        📄 Invoice ${formatInvoiceFolio(inv)}
-                    </button>
-                    <span class="debt-invoice-date">📅 ${escapeHtml(normalizeDateStringToUS(inv.date))}</span>
-                </div>
-                <div class="debt-invoice-right">
-                    <span class="debt-invoice-price">${escapeHtml(inv.totalDue || '$0.00')}</span>
-                    <button type="button" onclick="markInvoiceAsPaid(${client.id}, ${inv.id})" class="btn-pay-action">
-                        ✅ Marcar Pagada
-                    </button>
-                </div>
-            </div>
-        `).join('');
-
-        plateBox.innerHTML = `
-            <div class="debt-plate-header">
-                <div>
-                    <span class="debt-plate-title">🚗 Placa: ${escapeHtml(pGroup.plate)}</span>
-                    <div class="debt-plate-subtitle">${escapeHtml(pGroup.carModel)}</div>
-                </div>
-                <div class="debt-plate-total">
-                    Subtotal Placa: ${formatPrice(pGroup.totalPlateDebt)}
-                </div>
-            </div>
-            <div class="debt-plate-body">
-                ${invoicesHtml}
-            </div>
-        `;
-        container.appendChild(plateBox);
-    });
-}
-
-window.openInvoiceFromDebts = function (clientId, invoiceId) {
-    const clients = loadClients();
-    const client = clients.find(c => Number(c.id) === Number(clientId));
-    if (!client) return;
-    const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
-    if (!inv) return;
-    currentClient = client;
-    viewSavedInvoice(inv, 'debts-screen');
-};
-
-window.openClientFromDebts = function (clientId) {
-    const clients = loadClients();
-    const client = clients.find(c => Number(c.id) === Number(clientId));
-    if (!client) return;
-    showClientHistory(client.id);
-};
-
-window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
-    const clients = loadClients();
-    const clientIndex = clients.findIndex(c => Number(c.id) === Number(clientId));
-    if (clientIndex === -1) return;
-
-    const clientObj = clients[clientIndex];
-    const targetInv = (clientObj.invoices || []).find(i => Number(i.id) === Number(invoiceId));
-    if (!targetInv) return;
-
-    const currentlyPending = isInvoicePending(targetInv);
-    const newStatus = currentlyPending ? 'paid' : 'pending';
-    const confirmMsg = currentlyPending
-        ? `¿Seguro que deseas cambiar la factura ${formatInvoiceFolio(targetInv)} a PAGADA?`
-        : `¿Seguro que deseas cambiar la factura ${formatInvoiceFolio(targetInv)} a PENDIENTE / SIN PAGAR?`;
-
-    if (!confirm(confirmMsg)) return;
-
-    const updatedInvoices = (clientObj.invoices || []).map(inv => {
-        if (Number(inv.id) === Number(invoiceId)) {
-            return { ...inv, paymentStatus: newStatus, isPending: (newStatus === 'pending') };
-        }
-        return inv;
-    });
-
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from('clientes')
-            .update({ invoices: updatedInvoices })
-            .eq('id', clientObj.id);
-
-        if (error) {
-            console.error('Error actualizando estado de pago en Supabase:', error);
-            alert('No se pudo actualizar la factura en Supabase.');
-            return;
-        }
-    }
-
-    await refreshClientsCache();
-
-    if (currentlyViewedInvoice && Number(currentlyViewedInvoice.id) === Number(invoiceId)) {
-        currentlyViewedInvoice = {
-            ...currentlyViewedInvoice,
-            paymentStatus: newStatus,
-            isPending: (newStatus === 'pending')
-        };
-        viewSavedInvoice(currentlyViewedInvoice, previousViewerScreen);
-    }
-
-    const activeClientHist = document.getElementById('client-history-screen')?.classList.contains('active');
-    const activeMonthlyTab = document.getElementById('client-monthly-panel')?.style.display !== 'none';
-    if (activeClientHist && activeMonthlyTab && currentClient) {
-        const freshClient = loadClients().find(c => Number(c.id) === Number(currentClient.id)) || currentClient;
-        renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
-    }
-};
-
-window.markInvoiceAsPaid = async function (clientId, invoiceId) {
-    await window.toggleInvoicePaymentStatus(clientId, invoiceId);
-    const activeDebtsScreen = document.getElementById('debts-screen')?.classList.contains('active');
-    if (activeDebtsScreen) {
-        renderDebtsScreen();
-    } else if (currentClient) {
-        showClientHistory(currentClient.id);
-    }
-};
-
-// VISTA GENERAL DE DEUDAS (CLIENTES A-Z, PLACAS A-Z, BOTÓN INVOICE)
-window.renderDebtsScreen = function () {
-    const container = document.getElementById('debts-list-container');
-    const totalsBanner = document.getElementById('debts-global-summary');
-    if (!container) return;
-
-    const clients = loadClients();
-    container.innerHTML = '';
-
-    let debtors = [];
-    let grandTotalJobs = 0;
-    let grandTotalMoney = 0;
-
-    clients.forEach(client => {
-        const pendingInvs = (client.invoices || []).filter(isInvoicePending);
-        if (pendingInvs.length > 0) {
-            let jobsOwed = pendingInvs.length;
-            let moneyOwed = 0;
-            let platesMap = {};
-
-            pendingInvs.forEach(inv => {
-                const invMoney = parseMoneyNumber(inv.totalDue);
-                moneyOwed += invMoney;
-
-                const rawPlate = inv.carDetails && inv.carDetails.plate ? inv.carDetails.plate.trim().toUpperCase() : 'SIN PLACA';
-                const carModelStr = inv.carDetails ? `${inv.carDetails.year || ''} ${inv.carDetails.make || ''} ${inv.carDetails.model || ''}`.trim() : 'Vehículo Desconocido';
-
-                if (!platesMap[rawPlate]) {
-                    platesMap[rawPlate] = {
-                        plate: rawPlate,
-                        carModel: carModelStr,
-                        totalPlateDebt: 0,
-                        invoices: []
-                    };
-                }
-
-                platesMap[rawPlate].totalPlateDebt += invMoney;
-                platesMap[rawPlate].invoices.push(inv);
-            });
-
-            grandTotalJobs += jobsOwed;
-            grandTotalMoney += moneyOwed;
-
-            const sortedPlates = Object.values(platesMap).sort((a, b) => compareAlphaAZ(a.plate, b.plate));
-
-            debtors.push({
-                client,
-                plates: sortedPlates,
-                jobsOwed,
-                moneyOwed
-            });
-        }
-    });
-
-    debtors.sort((a, b) => compareAlphaAZ(a.client.name, b.client.name));
-
-    if (totalsBanner) {
-        totalsBanner.innerHTML = `
-            <div><strong>Clientes con deuda:</strong> ${debtors.length}</div>
-            <div><strong>Facturas pendientes:</strong> ${grandTotalJobs}</div>
-            <div><strong>Total por cobrar:</strong> <span style="color:#dc3545; font-size:15px;">${formatPrice(grandTotalMoney)}</span></div>
-        `;
-    }
-
-    if (debtors.length === 0) {
-        container.innerHTML = '<p style="text-align:center; color:#28a745; font-weight:bold; padding:20px;">🎉 Nadie tiene deudas pendientes en este momento.</p>';
-        return;
-    }
-
-    debtors.forEach(d => {
-        const card = document.createElement('div');
-        card.className = 'debtor-card';
-
-        const platesHtml = d.plates.map(pGroup => {
-            const invoicesHtml = pGroup.invoices.map(inv => `
-                <div class="debt-invoice-row">
-                    <div class="debt-invoice-left">
-                        <button type="button" class="btn-invoice-link" onclick="openInvoiceFromDebts(${d.client.id}, ${inv.id})">
-                            📄 Invoice ${formatInvoiceFolio(inv)}
-                        </button>
-                        <span class="debt-invoice-date">📅 ${escapeHtml(normalizeDateStringToUS(inv.date))}</span>
-                    </div>
-                    <div class="debt-invoice-right">
-                        <span class="debt-invoice-price">${escapeHtml(inv.totalDue || '$0.00')}</span>
-                        <button type="button" onclick="markInvoiceAsPaid(${d.client.id}, ${inv.id})" class="btn-pay-action">
-                            ✅ Cobrar
-                        </button>
-                    </div>
-                </div>
-            `).join('');
-
-            return `
-                <div class="debt-plate-box">
-                    <div class="debt-plate-header">
-                        <div>
-                            <span class="debt-plate-title">🚗 Placa: ${escapeHtml(pGroup.plate)}</span>
-                            <div class="debt-plate-subtitle">${escapeHtml(pGroup.carModel)}</div>
-                        </div>
-                        <div class="debt-plate-total">
-                            Subtotal Placa: ${formatPrice(pGroup.totalPlateDebt)}
-                        </div>
-                    </div>
-                    <div class="debt-plate-body">
-                        ${invoicesHtml}
-                    </div>
-                </div>
-            `;
-        }).join('');
-
-        card.innerHTML = `
-            <div style="width:100%;">
-                <div style="font-size:15px; font-weight:bold; color:#222; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f5c2c7; padding-bottom:8px; margin-bottom:10px;">
-                    <span style="cursor:pointer; color:#0056b3; text-decoration:underline;" onclick="openClientFromDebts(${d.client.id})" title="Toca para ver registros del cliente">
-                        👤 ${escapeHtml(d.client.name)}
-                    </span>
-                    <span style="font-size:16px; font-weight:bold; color:#dc3545;">Debe: ${formatPrice(d.moneyOwed)}</span>
-                </div>
-                <div style="font-size:12px; color:#666; margin-bottom:8px;">Tel: ${escapeHtml(d.client.phone || 'N/A')} | Facturas pendientes: <strong>${d.jobsOwed}</strong></div>
-                <div>${platesHtml}</div>
-            </div>
-        `;
-        container.appendChild(card);
-    });
-};
-
-// --- 8B. NOTES / REMINDERS LOGIC ---
-function loadNotes() {
-    return cachedNotes;
-}
-
-window.addNoteReminder = async function () {
-    const titleInput = document.getElementById('note-title-input');
-    const textInput = document.getElementById('note-text-input');
-    const title = titleInput ? titleInput.value.trim() : '';
-    const text = textInput ? textInput.value.trim() : '';
-
-    if (!text && !title) {
-        alert('Escribe una nota o recordatorio antes de guardar.');
-        return;
-    }
-
-    const newNote = {
-        id: Date.now(),
-        title: title || 'Recordatorio',
-        text: text,
-        createdAt: getFormattedUSDateTime(),
-        done: false
-    };
-
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from(NOTES_TABLE)
-            .insert([{
-                id: newNote.id,
-                title: newNote.title,
-                text: newNote.text,
-                done: newNote.done
-            }]);
-
-        if (error) {
-            console.error('Error guardando nota en Recordatorio:', error);
-            alert('No se pudo guardar la nota en Supabase: ' + error.message);
-            return;
-        }
-    }
-
-    await refreshNotesCache();
-
-    if (titleInput) titleInput.value = '';
-    if (textInput) textInput.value = '';
-    renderNotesList();
-    renderStartupNotesBanner();
-};
-
-window.toggleNoteDone = async function (noteId) {
-    const targetNote = loadNotes().find(n => Number(n.id) === Number(noteId));
-    if (!targetNote) return;
-
-    const nextDone = !targetNote.done;
-
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from(NOTES_TABLE)
-            .update({ done: nextDone })
-            .eq('id', Number(noteId));
-
-        if (error) {
-            console.error('Error actualizando nota en Recordatorio:', error);
-            alert('No se pudo actualizar la nota en Supabase: ' + error.message);
-            return;
-        }
-    }
-
-    await refreshNotesCache();
-    renderNotesList();
-    renderStartupNotesBanner();
-};
-
-window.deleteNoteReminder = async function (noteId) {
-    if (!confirm('¿Borrar esta nota por completo?')) return;
-
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from(NOTES_TABLE)
-            .delete()
-            .eq('id', Number(noteId));
-
-        if (error) {
-            console.error('Error borrando nota en Recordatorio:', error);
-            alert('No se pudo borrar la nota en Supabase: ' + error.message);
-            return;
-        }
-    }
-
-    cachedNotes = cachedNotes.filter(n => Number(n.id) !== Number(noteId));
-    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(cachedNotes));
-    renderNotesList();
-    renderStartupNotesBanner();
-};
-
-function renderNotesList() {
-    const listEl = document.getElementById('notes-list');
-    if (!listEl) return;
-
-    const notes = loadNotes();
-    listEl.innerHTML = '';
-
-    if (notes.length === 0) {
-        listEl.innerHTML = '<p style="text-align:center; color:#777; padding:15px;">No hay notas guardadas todavía. Agrega un recordatorio arriba.</p>';
-        return;
-    }
-
-    notes.forEach(note => {
-        const div = document.createElement('div');
-        div.className = 'note-card' + (note.done ? ' note-done' : '');
-        div.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
-                <div>
-                    <div style="font-weight:bold; font-size:14px; ${note.done ? 'text-decoration:line-through; color:#777;' : 'color:#222;'}">${escapeHtml(note.title)}</div>
-                    <div style="font-size:13px; margin-top:4px; ${note.done ? 'text-decoration:line-through; color:#888;' : 'color:#333;'}">${escapeHtml(note.text).replace(/\n/g, '<br>')}</div>
-                    ${note.createdAt ? `<div style="font-size:11px; color:#888; margin-top:6px;">🕒 ${escapeHtml(note.createdAt)}</div>` : ''}
-                </div>
-                <div style="display:flex; gap:6px; flex-shrink:0;">
-                    <button type="button" onclick="toggleNoteDone(${note.id})" style="background:${note.done ? '#6c757d' : '#28a745'}; color:#fff; border:none; padding:5px 9px; border-radius:4px; font-size:11px; font-weight:bold;">
-                        ${note.done ? 'Reabrir' : 'Listo'}
-                    </button>
-                    <button type="button" onclick="deleteNoteReminder(${note.id})" style="background:#dc3545; color:#fff; border:none; padding:5px 9px; border-radius:4px; font-size:11px; font-weight:bold;">
-                        Borrar
-                    </button>
-                </div>
-            </div>
-        `;
-        listEl.appendChild(div);
-    });
-}
-
-window.renderStartupNotesBanner = function () {
-    const banner = document.getElementById('startup-notes-banner');
-    if (!banner) return;
-
-    const pendingNotes = loadNotes().filter(n => !n.done);
-    if (pendingNotes.length === 0) {
-        banner.style.display = 'none';
-        banner.innerHTML = '';
-        return;
-    }
-
-    const itemsHtml = pendingNotes.slice(0, 5).map(n => `
-        <div class="startup-notes-item">
-            <div>
-                <strong style="color:#1e293b;">${escapeHtml(n.title)}</strong>
-                ${n.text ? `<div style="font-size:12px; color:#475569; margin-top:2px;">${escapeHtml(n.text)}</div>` : ''}
-            </div>
-            <button type="button" onclick="toggleNoteDone(${n.id})" style="background:#28a745; color:#fff; border:none; padding:4px 9px; border-radius:4px; font-size:11px; font-weight:bold; flex-shrink:0;">
-                Listo
-            </button>
-        </div>
-    `).join('');
-
-    const extraText = pendingNotes.length > 5
-        ? `<div style="font-size:11px; color:#64748b; margin-top:6px;">Y ${pendingNotes.length - 5} nota(s) más en Notas.</div>`
-        : '';
-
-    banner.style.display = 'block';
-    banner.innerHTML = `
-        <div class="startup-notes-header">
-            <div style="font-weight:bold; color:#92400e; font-size:14px;">
-                📌 Recordatorios al entrar (${pendingNotes.length} pendiente(s))
-            </div>
-            <div style="display:flex; gap:8px;">
-                <button type="button" onclick="showScreen('notes-screen')" style="background:#f59e0b; color:#fff; border:none; padding:5px 10px; border-radius:4px; font-size:11px; font-weight:bold;">
-                    Ver / Agregar Notas
-                </button>
-                <button type="button" onclick="document.getElementById('startup-notes-banner').style.display='none'" style="background:#e2e8f0; color:#334155; border:none; padding:5px 9px; border-radius:4px; font-size:11px; font-weight:bold;">
-                    Ocultar
-                </button>
-            </div>
-        </div>
-        ${itemsHtml}
-        ${extraText}
-    `;
-};
-
-// --- 8C. CLIENT HISTORY VIEW ---
-window.showClientHistory = function (clientId) {
-    const clients = loadClients();
-    const client = clients.find(c => Number(c.id) === Number(clientId));
-
-    if (!client) return;
-    currentClient = client;
-
-    historyClientNameHeader.textContent = `Registros de: ${client.name}`;
-    historyListDiv.innerHTML = '';
-
-    const activeInvoices = (client.invoices || []).filter(inv => !isInvoiceArchived(inv));
-    if (activeInvoices.length === 0) {
-        historyListDiv.innerHTML = '<p style="text-align: center; color: #777;">No hay trabajos registrados para este cliente.</p>';
-    } else {
-        let foundVehicles = {};
-
-        activeInvoices.forEach(inv => {
-            const details = inv.carDetails || {};
-            const rawPlate = (details.plate || 'N/A').toUpperCase().trim();
-            const cleanPlate = rawPlate.replace(/[\s-]/g, '');
-
-            if (cleanPlate !== '' && cleanPlate !== 'N/A') {
-                if (!foundVehicles[cleanPlate]) {
-                    foundVehicles[cleanPlate] = {
-                        plate: rawPlate,
-                        client: client,
-                        carDetails: details,
-                        invoices: []
-                    };
-                }
-                foundVehicles[cleanPlate].invoices.push(inv);
-            } else {
-                if (!foundVehicles['SIN_PLACA']) {
-                    foundVehicles['SIN_PLACA'] = {
-                        plate: 'N/A',
-                        client: client,
-                        carDetails: details,
-                        invoices: []
-                    };
-                }
-                foundVehicles['SIN_PLACA'].invoices.push(inv);
-            }
-        });
-
-        const sortedKeys = Object.keys(foundVehicles).sort((a, b) =>
-            compareAlphaAZ(foundVehicles[a].plate, foundVehicles[b].plate)
-        );
-
-        sortedKeys.forEach(key => {
-            const v = foundVehicles[key];
-            const item = document.createElement('div');
-            item.className = 'history-item';
-            item.style.cursor = 'pointer';
-            item.innerHTML = `
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <div>
-                        <p style="font-size: 15px; font-weight: bold; color: #007bff; margin: 0 0 4px 0;">🚗 Placa: <span style="color:#d9534f;">${escapeHtml(v.plate)}</span></p>
-                        <p style="margin: 0; color:#333;"><strong>Vehículo:</strong> ${escapeHtml(v.carDetails.year || '')} ${escapeHtml(v.carDetails.make || '')} ${escapeHtml(v.carDetails.model || '')}</p>
-                    </div>
-                    <div style="text-align: right;">
-                        <span style="background: #e8f4ff; padding: 5px 12px; border: 1px solid #007bff; border-radius: 15px; font-size: 12px; font-weight: bold; color:#007bff;">${v.invoices.length} Trabajo(s)</span>
-                    </div>
-                </div>
-            `;
-            item.onclick = () => showVehicleHistoryScreen(v, 'client-history-screen');
-            historyListDiv.appendChild(item);
-        });
-    }
-
-    activeClientMonthKey = null;
-    activeClientPlate = null;
-    renderClientMonthlyBreakdown(client, activeInvoices);
-    renderClientDebtsSection(client, activeInvoices);
-    switchClientHistoryTab('vehicles');
-
-    showScreen('client-history-screen');
-};
-
-function escapeHtml(text) {
-    if (!text) return '';
-    return String(text)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
-}
-
-window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen') {
-    previousViewerScreen = backScreen;
-    currentlyViewedInvoice = invoice;
-    const isInspection = invoice.docMode === 'inspection';
-    const pending = isInvoicePending(invoice);
-    const archived = isInvoiceArchived(invoice);
-
-    viewerContentArea.innerHTML = invoiceTemplateHtml;
-    const target = viewerContentArea;
-
-    target.querySelector('#invoiceNumberDisplay').textContent = formatInvoiceFolio(invoice);
-    const viewerDateEl = target.querySelector('#currentDateInput');
-    if (viewerDateEl) {
-        viewerDateEl.value = normalizeDateStringToUS(invoice.date);
-    }
-
-    const details = invoice.carDetails || {};
-    target.querySelector('#car-year').value = details.year || '';
-    target.querySelector('#car-make').value = details.make || '';
-    target.querySelector('#car-model').value = details.model || '';
-    target.querySelector('#car-mileage').value = details.mileage || '';
-    target.querySelector('#car-plate').value = details.plate || '';
-    target.querySelector('#car-vin').value = details.vin || '';
-    target.querySelector('#customer-name').value = invoice.customerName || '';
-    target.querySelector('#customer-phone').value = invoice.customerPhone || '';
-    target.querySelector('#customer-license').value = invoice.customerLicense || '';
-
-    target.querySelector('#subtotal').textContent = invoice.subtotal || '$0.00';
-    target.querySelector('#tax').textContent = invoice.tax || '$0.00';
-    target.querySelector('#total').textContent = invoice.totalDue || '$0.00';
-
-    const itemsTableBody = target.querySelector('#itemsTable tbody');
-    itemsTableBody.innerHTML = '';
-    (invoice.items || []).forEach((item, index) => {
-        const row = document.createElement('tr');
-        const taxBadge = (!isInspection && item.taxable) ? ' <span style="font-size:10px; color:#007bff; font-weight:bold;">[TAX]</span>' : '';
-        const descHtml = escapeHtml(item.description).replace(/\n/g, '<br>');
-
-        if (isInspection) {
-            row.innerHTML = `
-                <td class="text-center">${index + 1}</td>
-                <td>${descHtml}${taxBadge}</td>
-                <td></td>
-            `;
-        } else {
-            row.innerHTML = `
-                <td class="text-center">${index + 1}</td>
-                <td>${descHtml}${taxBadge}</td>
-                <td class="text-right">${escapeHtml(item.cost)}</td>
-                <td></td>
-            `;
-        }
-        itemsTableBody.appendChild(row);
-    });
-
-    const warrantedBox = target.querySelector('#warranty-warranted');
-    const notWarrantedBox = target.querySelector('#warranty-not-warranted');
-    warrantedBox.checked = (invoice.warranty === 'Warranted');
-    notWarrantedBox.checked = (invoice.warranty === 'Not Warranted');
-
-    if (isInspection) {
-        target.querySelectorAll('.mode-invoice-only').forEach(el => el.style.display = 'none');
-        target.querySelector('#descHeaderCol').style.width = '90%';
-    } else {
-        target.querySelectorAll('.mode-invoice-only').forEach(el => el.style.display = '');
-        target.querySelector('#descHeaderCol').style.width = '70%';
-    }
-
-    target.querySelectorAll('input, select, button, textarea').forEach(el => {
-        el.disabled = true;
-        if (el.type === 'text' || el.type === 'number' || el.type === 'checkbox' || el.tagName === 'TEXTAREA') {
-            el.readOnly = true;
-        }
-    });
-
-    if (target.querySelector('#addItemContainer')) {
-        target.querySelector('#addItemContainer').style.display = 'none';
-    }
-    if (target.querySelector('#addInspectionContainer')) {
-        target.querySelector('#addInspectionContainer').style.display = 'none';
-    }
-
-    const restoreBtn = document.getElementById('viewer-restore-btn');
-    if (restoreBtn) {
-        restoreBtn.style.display = archived ? 'inline-block' : 'none';
-    }
-
-    let viewerBanner = target.querySelector('#payment-status-banner');
-    if (!viewerBanner && !isInspection) {
-        viewerBanner = document.createElement('div');
-        viewerBanner.id = 'payment-status-banner';
-        viewerBanner.className = 'no-print';
-        viewerBanner.style.padding = '12px 16px';
-        viewerBanner.style.borderRadius = '6px';
-        viewerBanner.style.marginBottom = '15px';
-        viewerBanner.style.fontSize = '13px';
-        viewerBanner.style.textAlign = 'center';
-        const invoiceBox = target.querySelector('#invoice-template') || target.firstElementChild;
-        if (invoiceBox) {
-            invoiceBox.insertBefore(viewerBanner, invoiceBox.firstChild);
-        }
-    }
-
-    if (viewerBanner && !isInspection) {
-        viewerBanner.className = 'no-print';
-        viewerBanner.style.display = 'block';
-
-        if (archived) {
-            viewerBanner.style.cursor = 'default';
-            viewerBanner.style.backgroundColor = '#6c757d';
-            viewerBanner.style.color = '#ffffff';
-            viewerBanner.style.border = '1px solid #495057';
-            viewerBanner.innerHTML = '📦 <strong>FACTURA ARCHIVADA (DUPLICADA / ERRÓNEA):</strong> No suma dinero, no aparece en deudas ni altera folios.';
-            viewerBanner.onclick = null;
-        } else {
-            viewerBanner.style.cursor = 'pointer';
-            viewerBanner.style.pointerEvents = 'auto';
-            viewerBanner.title = 'Toca aquí para cambiar entre PAGADA y PENDIENTE';
-
-            if (pending) {
-                viewerBanner.style.backgroundColor = '#dc3545';
-                viewerBanner.style.color = '#ffffff';
-                viewerBanner.style.border = '1px solid #b02a37';
-                viewerBanner.innerHTML = '🔴 <strong>FACTURA PENDIENTE / SIN PAGAR</strong> <span class="no-print" style="font-size:12px; text-decoration:underline; margin-left:10px;">(Toca aquí para marcar como PAGADA)</span>';
-            } else {
-                viewerBanner.style.backgroundColor = '#28a745';
-                viewerBanner.style.color = '#ffffff';
-                viewerBanner.style.border = '1px solid #1e7e34';
-                viewerBanner.innerHTML = '✅ <strong>FACTURA PAGADA</strong> <span class="no-print" style="font-size:12px; text-decoration:underline; margin-left:10px;">(Toca aquí para pasar a PENDIENTE)</span>';
-            }
-
-            viewerBanner.onclick = function (e) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (currentClient && currentClient.id) {
-                    toggleInvoicePaymentStatus(currentClient.id, invoice.id);
-                }
-            };
-        }
-    }
-
-    showScreen('invoice-viewer');
-};
-
-window.goBackFromViewer = function () {
-    if (previousViewerScreen === 'search-invoices-screen') {
-        showScreen('search-invoices-screen');
-    } else if (previousViewerScreen === 'vehicle-history-screen') {
-        showScreen('vehicle-history-screen');
-    } else if (previousViewerScreen === 'monthly-summary-screen') {
-        showScreen('monthly-summary-screen');
-    } else if (previousViewerScreen === 'debts-screen') {
-        showScreen('debts-screen');
-    } else if (previousViewerScreen === 'archive-screen') {
-        showScreen('archive-screen');
-    } else if (currentClient && currentClient.id) {
-        showClientHistory(currentClient.id);
-    } else {
-        showScreen('main-menu');
-    }
-};
-
-// --- 9. UTILITIES & INLINE EDITABLE ROWS ---
-function formatPrice(price) {
-    return price.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-}
-
-function calculateTotals() {
-    let subtotal = 0;
-    let taxableSubtotal = 0;
-
-    tableBody.querySelectorAll('tr').forEach(row => {
-        const itemTotal = parseFloat(row.getAttribute('data-total'));
-        const isTaxable = row.getAttribute('data-taxable') === 'true';
-
-        if (!isNaN(itemTotal)) {
-            subtotal += itemTotal;
-            if (isTaxable) {
-                taxableSubtotal += itemTotal;
-            }
-        }
-    });
-
-    const taxAmount = taxableSubtotal * TAX_RATE;
-    const totalDue = subtotal + taxAmount;
-
-    subtotalDisplay.textContent = formatPrice(subtotal);
-    taxDisplay.textContent = formatPrice(taxAmount);
-    totalDisplay.textContent = formatPrice(totalDue);
-}
-
-window.updateRowPriceInline = function (inputEl) {
-    const row = inputEl.closest('tr');
-    if (!row) return;
-    const val = parseFloat(inputEl.value);
-    const cleanVal = (!isNaN(val) && val >= 0) ? val : 0;
-    row.setAttribute('data-total', cleanVal.toFixed(2));
-    calculateTotals();
-};
-
-function addItem(description, itemTotal, isTaxable = false) {
-    itemCounter++;
-
-    const newRow = document.createElement('tr');
-    newRow.setAttribute('data-total', itemTotal.toFixed(2));
-    newRow.setAttribute('data-taxable', isTaxable);
-
-    const taxBadge = (currentDocMode === 'invoice' && isTaxable) ? ' <span class="inline-tax-badge" style="font-size:10px; color:#007bff; font-weight:bold; user-select:none;">[TAX]</span>' : '';
-    const descHtml = escapeHtml(description).replace(/\n/g, '<br>');
-
-    if (currentDocMode === 'inspection') {
-        newRow.innerHTML = `
-            <td class="text-center">${itemCounter}</td>
-            <td class="item-desc-cell">
-                <div class="editable-desc-area" contenteditable="true" spellcheck="false" title="Toca para seguir escribiendo o editar">${descHtml}</div>
-            </td>
-            <td class="text-center no-print"><span class="delete-btn" onclick="deleteItem(this)">X</span></td>
-        `;
-    } else {
-        newRow.innerHTML = `
-            <td class="text-center">${itemCounter}</td>
-            <td class="item-desc-cell">
-                <div class="editable-desc-area" contenteditable="true" spellcheck="false" title="Toca para seguir escribiendo o editar">${descHtml}</div>${taxBadge}
-            </td>
-            <td class="text-right">
-                <span class="print-only-price">${formatPrice(itemTotal)}</span>
-                <input type="number" class="inline-price-input no-print" step="0.01" min="0" value="${itemTotal.toFixed(2)}" oninput="updateRowPriceInline(this)" onblur="this.value = (parseFloat(this.value)||0).toFixed(2); this.parentElement.querySelector('.print-only-price').textContent = formatPrice(parseFloat(this.value)||0);" title="Editar costo">
-            </td>
-            <td class="text-center no-print"><span class="delete-btn" onclick="deleteItem(this)">X</span></td>
-        `;
-    }
-
-    const editableArea = newRow.querySelector('.editable-desc-area');
-    if (editableArea) {
-        editableArea.addEventListener('input', function () {
-            newRow.children[1].setAttribute('data-raw-desc', this.innerText.trim());
-        });
-    }
-
-    newRow.children[1].setAttribute('data-raw-desc', description);
-
-    tableBody.appendChild(newRow);
-    if (currentDocMode === 'invoice') {
-        calculateTotals();
-    }
-}
-
-window.deleteItem = function (button) {
-    const row = button.closest('tr');
-    row.remove();
-    let index = 1;
-    tableBody.querySelectorAll('tr').forEach(r => {
-        r.children[0].textContent = index++;
-    });
-    if (currentDocMode === 'invoice') {
-        calculateTotals();
-    }
-};
-
-window.printInvoicePrompt = function () {
-    window.print();
-};
-
-// --- 10. EVENT LISTENERS & INITIAL SETUP ---
-function initializeApp() {
-    defaultDescriptions.forEach(desc => {
-        const option = document.createElement('option');
-        option.value = (desc.includes("Other")) ? 'OTHER' : desc;
-        option.textContent = desc;
-        descriptionSelector.appendChild(option);
-    });
-
-    const customDescEl = document.getElementById('customDescription');
-    const itemTotalEl = document.getElementById('itemTotal');
-
-    descriptionSelector.addEventListener('change', function () {
-        if (this.value === 'OTHER') {
-            customDescEl.style.display = 'block';
-            customDescEl.value = '';
-            customDescEl.style.height = '42px';
-            customDescEl.focus();
-        } else {
-            customDescEl.style.display = 'none';
-        }
-    });
-
-    customDescEl.addEventListener('input', function () {
-        this.style.height = 'auto';
-        this.style.height = (this.scrollHeight) + 'px';
-    });
-
-    customDescEl.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.stopPropagation();
-        }
-    });
-
-    if (customerPhoneInput) {
-        customerPhoneInput.addEventListener('input', function () {
-            this.value = this.value.replace(/[^0-9]/g, '');
-        });
-    }
-
-    totalCheckboxes.forEach(checkbox => {
-        checkbox.addEventListener('change', function () {
-            if (this.checked) {
-                totalCheckboxes.forEach(otherCheckbox => {
-                    if (otherCheckbox !== this) {
-                        otherCheckbox.checked = false;
-                    }
-                });
-            }
-        });
-    });
-
-    document.getElementById('addItemForm').addEventListener('submit', function (event) {
-        event.preventDefault();
-        const selectedDescription = descriptionSelector.value;
-        const customText = customDescEl.value.trim();
-        const rawCost = itemTotalEl.value.trim();
-        const finalCost = rawCost === '' ? 0 : parseFloat(rawCost);
-        const isTaxable = document.getElementById('isTaxableCheck').checked;
-
-        let finalDescription = '';
-
-        if (selectedDescription === 'OTHER') {
-            if (customText === '') {
-                alert("Please enter the custom labor/part description.");
-                customDescEl.focus();
-                return;
-            }
-            finalDescription = customText;
-        } else if (selectedDescription.includes("Select")) {
-            alert("Please select a job or choose 'Other'.");
-            return;
-        } else {
-            finalDescription = selectedDescription;
-        }
-
-        if (!isNaN(finalCost) && finalCost >= 0) {
-            addItem(finalDescription, finalCost, isTaxable);
-            this.reset();
-            customDescEl.style.display = 'none';
-            customDescEl.value = '';
-            customDescEl.style.height = '42px';
-        } else {
-            alert("Please enter a valid non-negative cost.");
-            itemTotalEl.focus();
-        }
-    });
-
-    carDetailsInputs.forEach((input, idx) => {
-        if (!input) return;
-        input.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                for (let i = idx + 1; i < carDetailsInputs.length; i++) {
-                    const nextInput = carDetailsInputs[i];
-                    if (nextInput && !nextInput.disabled && !nextInput.readOnly && nextInput.offsetParent !== null) {
-                        nextInput.focus();
-                        break;
-                    }
-                }
-            }
-        });
-    });
-
-    document.getElementById('inspectionDescInput').addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            addInspectionRow();
-        }
-    });
-
-    itemTotalEl.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            document.getElementById('addItemForm').requestSubmit();
-        }
-    });
-
-    if (currentDateInput) currentDateInput.value = getFormattedUSDateTime();
-    updateInvoiceDisplay();
-}
-
-document.getElementById('login-form').addEventListener('submit', async function (event) {
-    event.preventDefault();
-    const user = document.getElementById('username').value;
-    const pass = document.getElementById('password').value;
-    const message = document.getElementById('login-message');
-
-    const authResult = await ensureSupabaseAuthSession(user, pass);
-    const validLocalCredentials = (user === CORRECT_USER && pass === CORRECT_PASS);
-
-    if (authResult.ok || validLocalCredentials) {
-        if (message) message.textContent = '';
-        try {
-            await refreshClientsCache();
-            await refreshNotesCache();
-        } catch (e) {
-            console.error("Supabase Init failed", e);
-        }
-
-        loginOverlay.style.display = 'none';
-        appContainer.style.display = 'block';
-
-        initializeApp();
-        showScreen('main-menu');
-    } else {
-        message.textContent = 'Invalid username or password.';
-    }
-});
-
-// --- 11. PROTECCIÓN CONTRA BOTÓN ATRÁS Y CIERRE ACCIDENTAL ---
-(function initBackButtonGuard() {
-    if (!window.history || !window.history.pushState) return;
-
-    window.history.pushState({ appGuard: true }, '', window.location.href);
-
-    window.addEventListener('popstate', function () {
-        window.history.pushState({ appGuard: true }, '', window.location.href);
-
-        const invoiceScreen = document.getElementById('invoice-content');
-        const isEditingInvoice = invoiceScreen && invoiceScreen.classList.contains('active');
-
-        if (isEditingInvoice) {
-            const leave = confirm('¿Seguro que quieres salir de la factura/inspección actual? Los cambios no guardados se perderán.');
-            if (leave && typeof cancelInvoice === 'function') {
-                cancelInvoice();
-            }
-            return;
-        }
-
-        const mainMenu = document.getElementById('main-menu');
-        const appContainerEl = document.getElementById('app-container');
-        if (appContainerEl && appContainerEl.style.display !== 'none' && mainMenu && !mainMenu.classList.contains('active')) {
-            if (typeof showScreen === 'function') {
-                showScreen('main-menu');
-            }
-        }
-    });
-
-    window.addEventListener('beforeunload', function (e) {
-        const invoiceScreen = document.getElementById('invoice-content');
-        const isEditingInvoice = invoiceScreen && invoiceScreen.classList.contains('active');
-        if (isEditingInvoice) {
-            e.preventDefault();
-            e.returnValue = '';
-        }
-    });
-})();
-
-// --- 12. AUDITORÍA PRIVADA Y DEUDAS PERSONALES AGRUPADAS POR PERSONA + ABONOS ---
-(function () {
-    const AUDIT_PASS = 'D545ass1';
-    const PERSONAL_ID = 999999;
-
-    async function getPersonalDebtsSafe() {
-        let localArr = [];
-        try {
-            const raw = localStorage.getItem('ultimateAutoPersonalDebts');
-            localArr = raw ? JSON.parse(raw) : [];
-            if (!Array.isArray(localArr)) localArr = [];
-        } catch (e) {
-            localArr = [];
-        }
-
-        if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-            try {
-                const { data, error } = await supabaseClient
-                    .from('Recordatorio')
-                    .select('*')
-                    .eq('id', PERSONAL_ID)
-                    .single();
-
-                if (!error && data && data.text) {
-                    const parsed = JSON.parse(data.text);
-                    if (Array.isArray(parsed)) {
-                        window.cachedPersonalDebts = parsed;
-                        localStorage.setItem('ultimateAutoPersonalDebts', JSON.stringify(parsed));
-                        return parsed;
-                    }
-                }
-            } catch (err) {
-                console.warn('Error leyendo registro personal en Supabase:', err);
-            }
-        }
-
-        window.cachedPersonalDebts = localArr;
-        return localArr;
-    }
-
-    async function savePersonalDebtsSafe(list) {
-        window.cachedPersonalDebts = list;
-        try {
-            localStorage.setItem('ultimateAutoPersonalDebts', JSON.stringify(list));
-        } catch (e) {}
-
-        if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-            const { error } = await supabaseClient
-                .from('Recordatorio')
-                .upsert([{
-                    id: PERSONAL_ID,
-                    title: 'personal',
-                    text: JSON.stringify(list),
-                    done: false
-                }]);
-            if (error) {
-                console.error('Error guardando deudas personales en Supabase:', error);
-            }
-        }
-    }
-
-    window.accessAuditSystem = async function () {
-        const ok = confirm(
-            "AVISO DE BASE DE DATOS:\n" +
-            "Esta sección puede alterar o borrar información de la base de datos.\n\n" +
-            "¿Deseas continuar?"
-        );
-        if (!ok) return;
-
-        const clave = prompt("Ingresa la clave:");
-        if (clave !== AUDIT_PASS) {
-            alert("Clave incorrecta.");
-            return;
-        }
-
-        await renderPersonalDebtsList();
-        if (typeof showScreen === 'function') {
-            showScreen('personal-debts-screen');
-        }
-    };
-
-    window.addPersonalDebt = async function () {
-        const titleEl = document.getElementById('pdebt-title');
-        const amountEl = document.getElementById('pdebt-amount');
-        const textEl = document.getElementById('pdebt-text');
-
-        const title = titleEl ? titleEl.value.trim() : '';
-        const amount = amountEl ? (parseFloat(amountEl.value) || 0) : 0;
-        const text = textEl ? textEl.value.trim() : '';
-
-        if (!title) {
-            alert("Escribe un concepto o nombre.");
-            return;
-        }
-
-        const currentList = await getPersonalDebtsSafe();
-        const updated = [{
-            id: Date.now(),
-            title,
-            amount,
-            text,
-            date: getFormattedUSDateTime(),
-            paid: false
-        }, ...currentList];
-
-        await savePersonalDebtsSafe(updated);
-        if (titleEl) titleEl.value = '';
-        if (amountEl) amountEl.value = '';
-        if (textEl) textEl.value = '';
-        await renderPersonalDebtsList();
-    };
-
-    window.abonarPersonalDebt = async function (id) {
-        const list = await getPersonalDebtsSafe();
-        const target = list.find(item => Number(item.id) === Number(id));
-        if (!target) return;
-
-        const currentAmt = parseFloat(target.amount) || 0;
-        const inputStr = prompt(`Deuda actual: $${currentAmt.toFixed(2)}\n¿Cuánto deseas abonar?`);
-        if (inputStr === null || inputStr.trim() === '') return;
-
-        const abono = parseFloat(inputStr);
-        if (isNaN(abono) || abono <= 0) {
-            alert("Ingresa un monto válido mayor a 0.");
-            return;
-        }
-
-        const nuevoMonto = Math.max(0, currentAmt - abono);
-        const marcadoPagado = nuevoMonto === 0;
-        const notaAbono = `[Abono: $${abono.toFixed(2)} el ${getFormattedUSDateTime().split(',')[0]}]`;
-        const nuevoTexto = target.text ? `${target.text}\n${notaAbono}` : notaAbono;
-
-        const updated = list.map(item =>
-            Number(item.id) === Number(id)
-                ? { ...item, amount: nuevoMonto, paid: marcadoPagado, text: nuevoTexto }
-                : item
-        );
-
-        await savePersonalDebtsSafe(updated);
-        await renderPersonalDebtsList();
-    };
-
-    window.togglePersonalDebtPaid = async function (id) {
-        const list = await getPersonalDebtsSafe();
-        const updated = list.map(item =>
-            Number(item.id) === Number(id) ? { ...item, paid: !item.paid } : item
-        );
-        await savePersonalDebtsSafe(updated);
-        await renderPersonalDebtsList();
-    };
-
-    window.deletePersonalDebt = async function (id) {
-        if (!confirm("¿Borrar este registro?")) return;
-        const list = await getPersonalDebtsSafe();
-        const updated = list.filter(item => Number(item.id) !== Number(id));
-        await savePersonalDebtsSafe(updated);
-        await renderPersonalDebtsList();
-    };
-
-    window.renderPersonalDebtsList = async function () {
-        const listEl = document.getElementById('personal-debts-list');
-        const totalEl = document.getElementById('personal-debts-total');
-        if (!listEl) return;
-
-        const list = await getPersonalDebtsSafe();
-        let totalGlobal = 0;
-
-        const personMap = {};
-
-        list.forEach(item => {
-            const personName = (item.title || 'Varios').trim();
-            const amt = parseFloat(item.amount) || 0;
-
-            if (!item.paid) totalGlobal += amt;
-
-            if (!personMap[personName]) {
-                personMap[personName] = {
-                    name: personName,
-                    totalPending: 0,
-                    items: []
-                };
-            }
-
-            if (!item.paid) personMap[personName].totalPending += amt;
-            personMap[personName].items.push(item);
-        });
-
-        if (totalEl) {
-            totalEl.textContent = "Total pendiente: $" + totalGlobal.toFixed(2);
-        }
-
-        const persons = Object.values(personMap).sort((a, b) => compareAlphaAZ(a.name, b.name));
-        if (persons.length === 0) {
-            listEl.innerHTML = "<p style='color:#777; text-align:center;'>No hay registros guardados.</p>";
-            return;
-        }
-
-        listEl.innerHTML = persons.map(group => {
-            const itemsHtml = group.items.map(item => `
-                <div style="border-top:1px dashed #eee; padding-top:6px; margin-top:6px; font-size:12px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                        <span style="color:${item.paid ? '#28a745' : '#dc3545'}; font-weight:bold;">
-                            $${(parseFloat(item.amount) || 0).toFixed(2)} ${item.paid ? '✓ (Liquidado)' : '⏳ (Pendiente)'}
-                        </span>
-                        <div style="display:flex; gap:4px;">
-                            ${!item.paid ? `<button type="button" onclick="abonarPersonalDebt(${item.id})" style="background:#007bff; color:#fff; border:none; padding:3px 7px; border-radius:3px; font-size:10px; font-weight:bold;">Abonar</button>` : ''}
-                            <button type="button" onclick="togglePersonalDebtPaid(${item.id})" style="background:${item.paid ? '#6c757d' : '#28a745'}; color:#fff; border:none; padding:3px 7px; border-radius:3px; font-size:10px; font-weight:bold;">${item.paid ? "Reabrir" : "Marcar Pagado"}</button>
-                            <button type="button" onclick="deletePersonalDebt(${item.id})" style="background:#dc3545; color:#fff; border:none; padding:3px 7px; border-radius:3px; font-size:10px; font-weight:bold;">Borrar</button>
-                        </div>
-                    </div>
-                    ${item.text ? `<div style="color:#555; margin-top:3px;">${escapeHtml(item.text).replace(/\n/g, '<br>')}</div>` : ''}
-                    <div style="color:#888; font-size:10px; margin-top:2px;">🕒 ${escapeHtml(item.date || '')}</div>
-                </div>
-            `).join('');
-
-            return `
-                <div style="border:1px solid #ccc; padding:12px; margin-bottom:12px; border-radius:6px; background:#fff;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #ddd; padding-bottom:6px; margin-bottom:6px;">
-                        <strong style="font-size:15px; color:#222;">👤 ${escapeHtml(group.name)}</strong>
-                        <span style="font-weight:bold; font-size:15px; color:${group.totalPending > 0 ? '#dc3545' : '#28a745'};">Total Debe: $${group.totalPending.toFixed(2)}</span>
-                    </div>
-                    <div>${itemsHtml}</div>
-                </div>
-            `;
-        }).join('');
-    };
-})();
+                <span style="color:#dc3545; font-weight:bold; margin-left:8px; font-size:12px;">Deuda: ${formatPrice(selectedClientGr
+La vista previa muestra el comienzo del archivo. Descárgalo para ver el resto.
