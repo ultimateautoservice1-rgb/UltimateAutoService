@@ -3,6 +3,9 @@ const CORRECT_USER = 'Olmanguerra0628';
 const CORRECT_PASS = 'Olman132';
 const INVOICE_COUNTER_KEY = 'lastInvoiceNumber';
 const NOTES_STORAGE_KEY = 'ultimateAutoHauzNotes';
+const CLIENTS_STORAGE_KEY = 'ultimateAutoHauzClientsCache';
+const CLIENTS_TABLE = 'clientes';
+const RECEIPTS_TABLE = 'recibos';
 const NOTES_TABLE = 'Recordatorio';
 const INITIAL_INVOICE_NUMBER = 1;
 const TAX_RATE = 0.1025; // 10.25%
@@ -119,7 +122,6 @@ function normalizeDateStringToUS(rawStr) {
         let month = p1;
         let day = p2;
 
-        // Si el primer número es mayor a 12, viene como DD/MM/YYYY y lo pasamos a MM/DD/YYYY
         if (p1 > 12 && p2 <= 12) {
             month = p2;
             day = p1;
@@ -148,33 +150,79 @@ function isInvoiceArchived(inv) {
     return Boolean(inv && inv.archived === true);
 }
 
-// --- 3. SUPABASE CLIENT & DATA OPERATIONS ---
+// --- 3. OPERACIONES DE DATOS (SOLO TABLAS: clientes, recibos, Recordatorio + RESPALDO LOCAL) ---
 let cachedClients = [];
 let cachedNotes = [];
 
-async function refreshClientsCache() {
-    if (!supabaseClient) {
-        console.warn('Supabase SDK no cargado.');
+function readLocalClientsCache() {
+    try {
+        const raw = localStorage.getItem(CLIENTS_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+    } catch (e) {
         return [];
     }
-    const { data, error } = await supabaseClient
-        .from('clientes')
-        .select('*');
+}
 
-    if (error) {
-        console.error('Error al cargar clientes de Supabase:', error);
+function saveLocalClientsCache(list) {
+    try {
+        localStorage.setItem(CLIENTS_STORAGE_KEY, JSON.stringify(list || []));
+    } catch (e) {}
+}
+
+function readLocalNotesCache() {
+    try {
+        const raw = localStorage.getItem(NOTES_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function saveLocalNotesCache(list) {
+    try {
+        localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(list || []));
+    } catch (e) {}
+}
+
+async function refreshClientsCache() {
+    const fallbackClients = cachedClients.length > 0 ? cachedClients : readLocalClientsCache();
+
+    if (!supabaseClient) {
+        cachedClients = fallbackClients.sort((a, b) => compareAlphaAZ(a.name, b.name));
+        syncMaxInvoiceCounter();
         return cachedClients;
     }
 
-    cachedClients = (data || [])
-        .map(client => ({
-            ...client,
-            invoices: client.invoices || []
-        }))
-        .sort((a, b) => compareAlphaAZ(a.name, b.name));
+    try {
+        const { data, error } = await supabaseClient
+            .from(CLIENTS_TABLE)
+            .select('*');
 
-    syncMaxInvoiceCounter();
-    return cachedClients;
+        if (error) {
+            console.warn('Leyendo clientes desde respaldo local:', error.message);
+            cachedClients = fallbackClients.sort((a, b) => compareAlphaAZ(a.name, b.name));
+            syncMaxInvoiceCounter();
+            return cachedClients;
+        }
+
+        cachedClients = (data || [])
+            .map((client, idx) => ({
+                ...client,
+                id: client.id ?? (idx + 1),
+                invoices: Array.isArray(client.invoices) ? client.invoices : []
+            }))
+            .sort((a, b) => compareAlphaAZ(a.name, b.name));
+
+        saveLocalClientsCache(cachedClients);
+        syncMaxInvoiceCounter();
+        return cachedClients;
+    } catch (err) {
+        cachedClients = fallbackClients.sort((a, b) => compareAlphaAZ(a.name, b.name));
+        syncMaxInvoiceCounter();
+        return cachedClients;
+    }
 }
 
 function loadClients() {
@@ -197,44 +245,42 @@ function syncMaxInvoiceCounter() {
 }
 
 async function refreshNotesCache() {
-    let localNotes = [];
-    try {
-        const raw = localStorage.getItem(NOTES_STORAGE_KEY);
-        localNotes = raw ? JSON.parse(raw) : [];
-        if (!Array.isArray(localNotes)) localNotes = [];
-    } catch (e) {
-        localNotes = [];
-    }
+    const localNotes = readLocalNotesCache().filter(n => Number(n.id) !== 999999);
 
     if (!supabaseClient) {
-        cachedNotes = localNotes.filter(n => Number(n.id) !== 999999);
+        cachedNotes = localNotes;
         return cachedNotes;
     }
 
-    const { data, error } = await supabaseClient
-        .from(NOTES_TABLE)
-        .select('*')
-        .order('id', { ascending: false });
+    try {
+        const { data, error } = await supabaseClient
+            .from(NOTES_TABLE)
+            .select('*')
+            .order('id', { ascending: false });
 
-    if (error) {
-        console.warn('No se pudo leer notas desde Supabase (usando caché local):', error.message);
-        cachedNotes = localNotes.filter(n => Number(n.id) !== 999999);
+        if (error) {
+            console.warn('Leyendo notas desde respaldo local:', error.message);
+            cachedNotes = localNotes;
+            return cachedNotes;
+        }
+
+        const dbNotes = (data || [])
+            .filter(row => Number(row.id) !== 999999 && String(row.title || '').toLowerCase() !== 'personal')
+            .map(row => ({
+                id: Number(row.id),
+                title: row.title || 'Recordatorio',
+                text: row.text || '',
+                createdAt: row.created_at ? getFormattedUSDateTime(new Date(row.created_at)) : '',
+                done: Boolean(row.done)
+            }));
+
+        cachedNotes = dbNotes;
+        saveLocalNotesCache(cachedNotes);
+        return cachedNotes;
+    } catch (err) {
+        cachedNotes = localNotes;
         return cachedNotes;
     }
-
-    const dbNotes = (data || [])
-        .filter(row => Number(row.id) !== 999999 && (row.title || '').toLowerCase() !== 'personal')
-        .map(row => ({
-            id: Number(row.id),
-            title: row.title || 'Recordatorio',
-            text: row.text || '',
-            createdAt: row.created_at ? getFormattedUSDateTime(new Date(row.created_at)) : '',
-            done: Boolean(row.done)
-        }));
-
-    cachedNotes = dbNotes;
-    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(cachedNotes));
-    return cachedNotes;
 }
 
 window.exportBackupJSON = async function () {
@@ -266,6 +312,7 @@ async function syncClientsArrayToSupabase(clientsArray, explicitLastInvoiceNumbe
     }
 
     let migratedClients = 0;
+    const currentList = loadClients();
 
     for (const client of clientsArray) {
         const invoices = Array.isArray(client.invoices) ? client.invoices : [];
@@ -276,53 +323,69 @@ async function syncClientsArrayToSupabase(clientsArray, explicitLastInvoiceNumbe
             }
         }
 
-        const payloadCliente = {
-            name: (client.name || '').trim(),
-            phone: client.phone || 'N/A',
-            invoices: invoices
-        };
+        const cleanName = (client.name || '').trim();
+        const cleanPhone = client.phone || 'N/A';
+        if (!cleanName) continue;
 
-        if (!payloadCliente.name) continue;
+        const existingLocalIdx = currentList.findIndex(c => c.name.toLowerCase() === cleanName.toLowerCase());
+        if (existingLocalIdx >= 0) {
+            const existingInvs = Array.isArray(currentList[existingLocalIdx].invoices) ? currentList[existingLocalIdx].invoices : [];
+            const idsExistentes = new Set(existingInvs.map(i => String(i.id)));
+            currentList[existingLocalIdx] = {
+                ...currentList[existingLocalIdx],
+                phone: cleanPhone,
+                invoices: [...invoices.filter(i => !idsExistentes.has(String(i.id))), ...existingInvs]
+            };
+        } else {
+            currentList.push({
+                id: client.id ?? (Date.now() + migratedClients),
+                name: cleanName,
+                phone: cleanPhone,
+                invoices: invoices
+            });
+        }
 
         if (supabaseClient) {
-            const { data: existing, error: selErr } = await supabaseClient
-                .from('clientes')
-                .select('id, name, invoices')
-                .ilike('name', payloadCliente.name)
-                .limit(1);
+            try {
+                const { data: existing, error: selErr } = await supabaseClient
+                    .from(CLIENTS_TABLE)
+                    .select('id, name, invoices')
+                    .ilike('name', cleanName)
+                    .limit(1);
 
-            if (selErr) {
-                console.error('Error consultando cliente en Supabase:', selErr);
-                continue;
-            }
+                if (!selErr) {
+                    if (existing && existing.length > 0) {
+                        const currentInvs = Array.isArray(existing[0].invoices) ? existing[0].invoices : [];
+                        const idsExistentes = new Set(currentInvs.map(i => String(i.id)));
+                        const mergedInvoices = [
+                            ...invoices.filter(i => !idsExistentes.has(String(i.id))),
+                            ...currentInvs
+                        ];
 
-            if (existing && existing.length > 0) {
-                const currentInvs = Array.isArray(existing[0].invoices) ? existing[0].invoices : [];
-                const idsExistentes = new Set(currentInvs.map(i => String(i.id)));
-                const mergedInvoices = [
-                    ...invoices.filter(i => !idsExistentes.has(String(i.id))),
-                    ...currentInvs
-                ];
-
-                await supabaseClient
-                    .from('clientes')
-                    .update({ invoices: mergedInvoices, phone: payloadCliente.phone })
-                    .eq('id', existing[0].id);
-            } else {
-                await supabaseClient
-                    .from('clientes')
-                    .insert([payloadCliente]);
-            }
-
-            for (const inv of invoices) {
-                if (typeof window.guardarReciboEnSupabase === 'function') {
-                    await window.guardarReciboEnSupabase(inv);
+                        await supabaseClient
+                            .from(CLIENTS_TABLE)
+                            .update({ invoices: mergedInvoices, phone: cleanPhone })
+                            .eq('id', existing[0].id);
+                    } else {
+                        await supabaseClient
+                            .from(CLIENTS_TABLE)
+                            .insert([{ name: cleanName, phone: cleanPhone, invoices: invoices }]);
+                    }
                 }
+            } catch (e) {}
+        }
+
+        for (const inv of invoices) {
+            if (typeof window.guardarReciboEnSupabase === 'function') {
+                await window.guardarReciboEnSupabase(inv);
             }
         }
 
         migratedClients++;
     }
+
+    cachedClients = currentList.sort((a, b) => compareAlphaAZ(a.name, b.name));
+    saveLocalClientsCache(cachedClients);
 
     const nextInvoiceNumber = Math.max(getInvoiceNumber(), maxInvoiceNum + 1);
     localStorage.setItem(INVOICE_COUNTER_KEY, String(nextInvoiceNumber));
@@ -351,15 +414,21 @@ window.handleImportBackupFile = async function (event) {
             ? parsed
             : (Array.isArray(parsed.clientsData) ? parsed.clientsData : []);
 
-        if (Array.isArray(parsed.notesData) && supabaseClient) {
-            for (const n of parsed.notesData) {
-                if (Number(n.id) === 999999) continue;
-                await supabaseClient.from(NOTES_TABLE).upsert([{
-                    id: Number(n.id || Date.now()),
-                    title: n.title || 'Recordatorio',
-                    text: n.text || '',
-                    done: Boolean(n.done)
-                }]);
+        if (Array.isArray(parsed.notesData)) {
+            const cleanNotes = parsed.notesData.filter(n => Number(n.id) !== 999999);
+            cachedNotes = cleanNotes;
+            saveLocalNotesCache(cachedNotes);
+            if (supabaseClient) {
+                for (const n of cleanNotes) {
+                    try {
+                        await supabaseClient.from(NOTES_TABLE).upsert([{
+                            id: Number(n.id || Date.now()),
+                            title: n.title || 'Recordatorio',
+                            text: n.text || '',
+                            done: Boolean(n.done)
+                        }]);
+                    } catch (e) {}
+                }
             }
             await refreshNotesCache();
         }
@@ -416,7 +485,7 @@ window.migrateOldIndexedDBToSupabase = async function () {
     }
 
     const res = await syncClientsArrayToSupabase(oldData);
-    alert(`Migración lista: ${res.migratedClients} cliente(s) subidos a Supabase. Siguiente Invoice: ${formatInvoiceNumber(res.nextInvoiceNumber)}.`);
+    alert(`Migración lista: ${res.migratedClients} cliente(s) procesados. Siguiente Invoice: ${formatInvoiceNumber(res.nextInvoiceNumber)}.`);
 };
 
 // --- 4. SCREEN NAVIGATION ---
@@ -502,32 +571,40 @@ window.addNewClient = async function () {
     const phone = prompt(`Enter ${name}'s phone number (optional):`);
 
     let clients = loadClients();
-    if (clients.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+    if (clients.some(c => c.name.toLowerCase() === name.trim().toLowerCase())) {
         alert("A client with this name already exists.");
         return;
     }
 
     const newClientData = {
+        id: Date.now(),
         name: name.trim(),
         phone: phone ? phone.replace(/[^0-9]/g, '') : 'N/A',
         invoices: []
     };
 
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from('clientes')
-            .insert([newClientData]);
+    cachedClients = [...clients, newClientData].sort((a, b) => compareAlphaAZ(a.name, b.name));
+    saveLocalClientsCache(cachedClients);
 
-        if (error) {
-            console.error('Error insertando cliente en Supabase:', error);
-            alert('Error al guardar cliente en la base de datos.');
-            return;
-        }
+    if (supabaseClient) {
+        try {
+            const { data, error } = await supabaseClient
+                .from(CLIENTS_TABLE)
+                .insert([{ name: newClientData.name, phone: newClientData.phone, invoices: [] }])
+                .select();
+
+            if (error) {
+                console.warn('Guardado local listo; aviso en clientes:', error.message);
+            } else if (data && data[0]) {
+                cachedClients = cachedClients.map(c => c.id === newClientData.id ? { ...c, id: data[0].id } : c);
+                saveLocalClientsCache(cachedClients);
+            }
+        } catch (err) {}
     }
 
     await refreshClientsCache();
     renderClientList(clientListDiv, false);
-    alert(`Client '${name}' added successfully!`);
+    alert(`Client '${name.trim()}' added successfully!`);
 };
 
 function isInvoicePending(inv) {
@@ -824,7 +901,6 @@ function updatePaymentStatusBanner() {
 function updateArchiveButtonVisibility() {
     const archiveBtn = document.getElementById('archive-invoice-btn');
     if (!archiveBtn) return;
-    // SOLO aparece al editar un recibo ya guardado (editingInvoiceId !== null)
     if (editingInvoiceId !== null && currentClient) {
         archiveBtn.style.display = 'inline-block';
     } else {
@@ -1013,6 +1089,27 @@ window.editSavedInvoice = function () {
     showScreen('invoice-content');
 };
 
+async function persistClientInvoices(clientId, updatedInvoices, extraFields = {}) {
+    cachedClients = cachedClients.map(c =>
+        String(c.id) === String(clientId)
+            ? { ...c, ...extraFields, invoices: updatedInvoices }
+            : c
+    );
+    saveLocalClientsCache(cachedClients);
+
+    if (supabaseClient) {
+        try {
+            const { error } = await supabaseClient
+                .from(CLIENTS_TABLE)
+                .update({ ...extraFields, invoices: updatedInvoices })
+                .eq('id', clientId);
+            if (error) {
+                console.warn('Guardado local listo; aviso en clientes:', error.message);
+            }
+        } catch (e) {}
+    }
+}
+
 // MANDAR RECIBO A ARCHIVO (SOLO AL EDITAR UN RECIBO YA GUARDADO)
 window.archiveCurrentInvoice = async function () {
     if (editingInvoiceId === null || !currentClient) return;
@@ -1026,12 +1123,12 @@ window.archiveCurrentInvoice = async function () {
     if (!confirmArchive) return;
 
     let clients = loadClients();
-    const clientIndex = clients.findIndex(c => Number(c.id) === Number(currentClient.id));
+    const clientIndex = clients.findIndex(c => String(c.id) === String(currentClient.id));
     if (clientIndex === -1) return;
 
     let archivedInvoiceObj = null;
     const updatedInvoices = (clients[clientIndex].invoices || []).map(inv => {
-        if (Number(inv.id) === Number(editingInvoiceId)) {
+        if (String(inv.id) === String(editingInvoiceId)) {
             archivedInvoiceObj = {
                 ...inv,
                 archived: true,
@@ -1042,21 +1139,10 @@ window.archiveCurrentInvoice = async function () {
         return inv;
     });
 
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from('clientes')
-            .update({ invoices: updatedInvoices })
-            .eq('id', currentClient.id);
+    await persistClientInvoices(currentClient.id, updatedInvoices);
 
-        if (error) {
-            console.error('Error enviando factura a archivo en Supabase:', error);
-            alert('Error al enviar la factura a archivo.');
-            return;
-        }
-
-        if (archivedInvoiceObj && typeof window.guardarReciboEnSupabase === 'function') {
-            await window.guardarReciboEnSupabase(archivedInvoiceObj);
-        }
+    if (archivedInvoiceObj && typeof window.guardarReciboEnSupabase === 'function') {
+        await window.guardarReciboEnSupabase(archivedInvoiceObj);
     }
 
     await refreshClientsCache();
@@ -1078,12 +1164,12 @@ window.restoreArchivedInvoice = async function () {
     }
 
     let clients = loadClients();
-    const clientIndex = clients.findIndex(c => Number(c.id) === Number(currentClient.id));
+    const clientIndex = clients.findIndex(c => String(c.id) === String(currentClient.id));
     if (clientIndex === -1) return;
 
     let restoredInvoiceObj = null;
     const updatedInvoices = (clients[clientIndex].invoices || []).map(inv => {
-        if (Number(inv.id) === Number(currentlyViewedInvoice.id)) {
+        if (String(inv.id) === String(currentlyViewedInvoice.id)) {
             const copy = { ...inv };
             delete copy.archived;
             delete copy.archivedAt;
@@ -1093,21 +1179,10 @@ window.restoreArchivedInvoice = async function () {
         return inv;
     });
 
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from('clientes')
-            .update({ invoices: updatedInvoices })
-            .eq('id', currentClient.id);
+    await persistClientInvoices(currentClient.id, updatedInvoices);
 
-        if (error) {
-            console.error('Error restaurando factura en Supabase:', error);
-            alert('No se pudo restaurar la factura.');
-            return;
-        }
-
-        if (restoredInvoiceObj && typeof window.guardarReciboEnSupabase === 'function') {
-            await window.guardarReciboEnSupabase(restoredInvoiceObj);
-        }
+    if (restoredInvoiceObj && typeof window.guardarReciboEnSupabase === 'function') {
+        await window.guardarReciboEnSupabase(restoredInvoiceObj);
     }
 
     await refreshClientsCache();
@@ -1192,18 +1267,18 @@ window.saveInvoice = async function (shouldPrint = true) {
 
         let clients = loadClients();
         if (currentClient) {
-            const clientIndex = clients.findIndex(c => c.id === currentClient.id);
+            const clientIndex = clients.findIndex(c => String(c.id) === String(currentClient.id));
             if (clientIndex !== -1) {
-                let updatedInvoices = clients[clientIndex].invoices || [];
+                let updatedInvoices = [...(clients[clientIndex].invoices || [])];
                 if (editingInvoiceId !== null) {
-                    const invoiceIndex = updatedInvoices.findIndex(inv => inv.id === editingInvoiceId);
+                    const invoiceIndex = updatedInvoices.findIndex(inv => String(inv.id) === String(editingInvoiceId));
                     if (invoiceIndex !== -1) {
                         updatedInvoices[invoiceIndex] = invoiceData;
                     } else {
                         updatedInvoices.unshift(invoiceData);
                     }
                 } else {
-                    const invExists = updatedInvoices.some(inv => inv.id === invoiceIdToSave);
+                    const invExists = updatedInvoices.some(inv => String(inv.id) === String(invoiceIdToSave));
                     if (!invExists) {
                         updatedInvoices.unshift(invoiceData);
                     } else {
@@ -1212,30 +1287,15 @@ window.saveInvoice = async function (shouldPrint = true) {
                     }
                 }
 
-                if (supabaseClient) {
-                    const { error: clientUpdateErr } = await supabaseClient
-                        .from('clientes')
-                        .update({
-                            name: clientNameToSave,
-                            invoices: updatedInvoices,
-                            phone: customerPhoneInput.value || clients[clientIndex].phone
-                        })
-                        .eq('id', currentClient.id);
-
-                    if (clientUpdateErr) {
-                        console.error('Error actualizando cliente en Supabase:', clientUpdateErr);
-                        alert('Error guardando los datos en la nube.');
-                        return;
-                    }
-                }
+                await persistClientInvoices(currentClient.id, updatedInvoices, {
+                    name: clientNameToSave,
+                    phone: customerPhoneInput.value || clients[clientIndex].phone
+                });
             }
         }
 
         if (typeof window.guardarReciboEnSupabase === 'function') {
-            const cloudResult = await window.guardarReciboEnSupabase(invoiceData);
-            if (!cloudResult.ok) {
-                console.warn('No se pudo guardar en Supabase:', cloudResult.error);
-            }
+            await window.guardarReciboEnSupabase(invoiceData);
         }
 
         await refreshClientsCache();
@@ -1430,9 +1490,9 @@ window.backToArchiveMonths = function () {
 
 window.openArchivedInvoice = function (clientId, invoiceId) {
     const clients = loadClients();
-    const client = clients.find(c => Number(c.id) === Number(clientId));
+    const client = clients.find(c => String(c.id) === String(clientId));
     if (!client) return;
-    const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
+    const inv = (client.invoices || []).find(i => String(i.id) === String(invoiceId));
     if (!inv) return;
     currentClient = client;
     viewSavedInvoice(inv, 'archive-screen');
@@ -2003,9 +2063,9 @@ function renderClientDebtsSection(client, invoices) {
 
 window.openInvoiceFromDebts = function (clientId, invoiceId) {
     const clients = loadClients();
-    const client = clients.find(c => Number(c.id) === Number(clientId));
+    const client = clients.find(c => String(c.id) === String(clientId));
     if (!client) return;
-    const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
+    const inv = (client.invoices || []).find(i => String(i.id) === String(invoiceId));
     if (!inv) return;
     currentClient = client;
     viewSavedInvoice(inv, 'debts-screen');
@@ -2013,18 +2073,18 @@ window.openInvoiceFromDebts = function (clientId, invoiceId) {
 
 window.openClientFromDebts = function (clientId) {
     const clients = loadClients();
-    const client = clients.find(c => Number(c.id) === Number(clientId));
+    const client = clients.find(c => String(c.id) === String(clientId));
     if (!client) return;
     showClientHistory(client.id);
 };
 
 window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
     const clients = loadClients();
-    const clientIndex = clients.findIndex(c => Number(c.id) === Number(clientId));
+    const clientIndex = clients.findIndex(c => String(c.id) === String(clientId));
     if (clientIndex === -1) return;
 
     const clientObj = clients[clientIndex];
-    const targetInv = (clientObj.invoices || []).find(i => Number(i.id) === Number(invoiceId));
+    const targetInv = (clientObj.invoices || []).find(i => String(i.id) === String(invoiceId));
     if (!targetInv) return;
 
     const currentlyPending = isInvoicePending(targetInv);
@@ -2036,28 +2096,16 @@ window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
     if (!confirm(confirmMsg)) return;
 
     const updatedInvoices = (clientObj.invoices || []).map(inv => {
-        if (Number(inv.id) === Number(invoiceId)) {
+        if (String(inv.id) === String(invoiceId)) {
             return { ...inv, paymentStatus: newStatus, isPending: (newStatus === 'pending') };
         }
         return inv;
     });
 
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from('clientes')
-            .update({ invoices: updatedInvoices })
-            .eq('id', clientObj.id);
-
-        if (error) {
-            console.error('Error actualizando estado de pago en Supabase:', error);
-            alert('No se pudo actualizar la factura en Supabase.');
-            return;
-        }
-    }
-
+    await persistClientInvoices(clientObj.id, updatedInvoices);
     await refreshClientsCache();
 
-    if (currentlyViewedInvoice && Number(currentlyViewedInvoice.id) === Number(invoiceId)) {
+    if (currentlyViewedInvoice && String(currentlyViewedInvoice.id) === String(invoiceId)) {
         currentlyViewedInvoice = {
             ...currentlyViewedInvoice,
             paymentStatus: newStatus,
@@ -2069,7 +2117,7 @@ window.toggleInvoicePaymentStatus = async function (clientId, invoiceId) {
     const activeClientHist = document.getElementById('client-history-screen')?.classList.contains('active');
     const activeMonthlyTab = document.getElementById('client-monthly-panel')?.style.display !== 'none';
     if (activeClientHist && activeMonthlyTab && currentClient) {
-        const freshClient = loadClients().find(c => Number(c.id) === Number(currentClient.id)) || currentClient;
+        const freshClient = loadClients().find(c => String(c.id) === String(currentClient.id)) || currentClient;
         renderClientMonthlyBreakdown(freshClient, freshClient.invoices || []);
     }
 };
@@ -2233,21 +2281,24 @@ window.addNoteReminder = async function () {
         done: false
     };
 
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from(NOTES_TABLE)
-            .insert([{
-                id: newNote.id,
-                title: newNote.title,
-                text: newNote.text,
-                done: newNote.done
-            }]);
+    cachedNotes = [newNote, ...cachedNotes];
+    saveLocalNotesCache(cachedNotes);
 
-        if (error) {
-            console.error('Error guardando nota en Recordatorio:', error);
-            alert('No se pudo guardar la nota en Supabase: ' + error.message);
-            return;
-        }
+    if (supabaseClient) {
+        try {
+            const { error } = await supabaseClient
+                .from(NOTES_TABLE)
+                .insert([{
+                    id: newNote.id,
+                    title: newNote.title,
+                    text: newNote.text,
+                    done: newNote.done
+                }]);
+
+            if (error) {
+                console.warn('Guardado local listo; aviso en Recordatorio:', error.message);
+            }
+        } catch (err) {}
     }
 
     await refreshNotesCache();
@@ -2263,18 +2314,20 @@ window.toggleNoteDone = async function (noteId) {
     if (!targetNote) return;
 
     const nextDone = !targetNote.done;
+    cachedNotes = cachedNotes.map(n => Number(n.id) === Number(noteId) ? { ...n, done: nextDone } : n);
+    saveLocalNotesCache(cachedNotes);
 
     if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from(NOTES_TABLE)
-            .update({ done: nextDone })
-            .eq('id', Number(noteId));
+        try {
+            const { error } = await supabaseClient
+                .from(NOTES_TABLE)
+                .update({ done: nextDone })
+                .eq('id', Number(noteId));
 
-        if (error) {
-            console.error('Error actualizando nota en Recordatorio:', error);
-            alert('No se pudo actualizar la nota en Supabase: ' + error.message);
-            return;
-        }
+            if (error) {
+                console.warn('Actualizado local listo; aviso en Recordatorio:', error.message);
+            }
+        } catch (err) {}
     }
 
     await refreshNotesCache();
@@ -2285,21 +2338,22 @@ window.toggleNoteDone = async function (noteId) {
 window.deleteNoteReminder = async function (noteId) {
     if (!confirm('¿Borrar esta nota por completo?')) return;
 
-    if (supabaseClient) {
-        const { error } = await supabaseClient
-            .from(NOTES_TABLE)
-            .delete()
-            .eq('id', Number(noteId));
+    cachedNotes = cachedNotes.filter(n => Number(n.id) !== Number(noteId));
+    saveLocalNotesCache(cachedNotes);
 
-        if (error) {
-            console.error('Error borrando nota en Recordatorio:', error);
-            alert('No se pudo borrar la nota en Supabase: ' + error.message);
-            return;
-        }
+    if (supabaseClient) {
+        try {
+            const { error } = await supabaseClient
+                .from(NOTES_TABLE)
+                .delete()
+                .eq('id', Number(noteId));
+
+            if (error) {
+                console.warn('Borrado local listo; aviso en Recordatorio:', error.message);
+            }
+        } catch (err) {}
     }
 
-    cachedNotes = cachedNotes.filter(n => Number(n.id) !== Number(noteId));
-    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(cachedNotes));
     renderNotesList();
     renderStartupNotesBanner();
 };
@@ -2390,7 +2444,7 @@ window.renderStartupNotesBanner = function () {
 // --- 8C. CLIENT HISTORY VIEW ---
 window.showClientHistory = function (clientId) {
     const clients = loadClients();
-    const client = clients.find(c => Number(c.id) === Number(clientId));
+    const client = clients.find(c => String(c.id) === String(clientId));
 
     if (!client) return;
     currentClient = client;
@@ -2868,11 +2922,14 @@ document.getElementById('login-form').addEventListener('submit', async function 
     const message = document.getElementById('login-message');
 
     if (user === CORRECT_USER && pass === CORRECT_PASS) {
+        cachedClients = readLocalClientsCache();
+        cachedNotes = readLocalNotesCache().filter(n => Number(n.id) !== 999999);
+
         try {
             await refreshClientsCache();
             await refreshNotesCache();
         } catch (e) {
-            console.error("Supabase Init failed", e);
+            console.warn("Usando caché local:", e);
         }
 
         loginOverlay.style.display = 'none';
@@ -2942,10 +2999,10 @@ document.getElementById('login-form').addEventListener('submit', async function 
         if (typeof supabaseClient !== 'undefined' && supabaseClient) {
             try {
                 const { data, error } = await supabaseClient
-                    .from('Recordatorio')
+                    .from(NOTES_TABLE)
                     .select('*')
                     .eq('id', PERSONAL_ID)
-                    .single();
+                    .maybeSingle();
 
                 if (!error && data && data.text) {
                     const parsed = JSON.parse(data.text);
@@ -2955,9 +3012,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
                         return parsed;
                     }
                 }
-            } catch (err) {
-                console.warn('Error leyendo registro personal en Supabase:', err);
-            }
+            } catch (err) {}
         }
 
         window.cachedPersonalDebts = localArr;
@@ -2971,24 +3026,23 @@ document.getElementById('login-form').addEventListener('submit', async function 
         } catch (e) {}
 
         if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-            const { error } = await supabaseClient
-                .from('Recordatorio')
-                .upsert([{
-                    id: PERSONAL_ID,
-                    title: 'personal',
-                    text: JSON.stringify(list),
-                    done: false
-                }]);
-            if (error) {
-                console.error('Error guardando deudas personales en Supabase:', error);
-            }
+            try {
+                await supabaseClient
+                    .from(NOTES_TABLE)
+                    .upsert([{
+                        id: PERSONAL_ID,
+                        title: 'personal',
+                        text: JSON.stringify(list),
+                        done: false
+                    }]);
+            } catch (err) {}
         }
     }
 
     window.accessAuditSystem = async function () {
         const ok = confirm(
             "AVISO DE BASE DE DATOS:\n" +
-            "Esta sección puede alterar o borrar información de la base de datos.\n\n" +
+            "Esta sección puede alterar o borrar información.\n\n" +
             "¿Deseas continuar?"
         );
         if (!ok) return;
