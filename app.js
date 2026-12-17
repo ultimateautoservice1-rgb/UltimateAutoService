@@ -10,6 +10,27 @@ const NOTES_TABLE = 'Recordatorio';
 const INITIAL_INVOICE_NUMBER = 1;
 const TAX_RATE = 0.1025; // 10.25%
 
+const SUPABASE_URL = 'https://hvsuyruztwvgcfrtgull.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh2c3V5cnV6dHd2Z2NmcnRndWxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MTc5MzUsImV4cCI6MjExMTI5MzkzNX0.j_CI9zEtC8y49ElAB4ZtXE01p6fqqF9f2jVFvH3rvkI'; // Coloca aquí tu anon key real si aún no existe supabaseClient
+
+function resolveSupabaseClient() {
+    if (typeof window.supabaseClient !== 'undefined' && window.supabaseClient) {
+        return window.supabaseClient;
+    }
+    if (
+        window.supabase &&
+        typeof window.supabase.createClient === 'function' &&
+        SUPABASE_ANON_KEY &&
+        SUPABASE_ANON_KEY !== 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh2c3V5cnV6dHd2Z2NmcnRndWxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MTc5MzUsImV4cCI6MjExMTI5MzkzNX0.j_CI9zEtC8y49ElAB4ZtXE01p6fqqF9f2jVFvH3rvkI'
+    ) {
+        window.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        return window.supabaseClient;
+    }
+    return null;
+}
+
+const supabaseClient = resolveSupabaseClient();
+
 let itemCounter = 0;
 let currentClient = null;
 let editingInvoiceId = null;
@@ -185,6 +206,30 @@ function saveLocalNotesCache(list) {
         localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(list || []));
     } catch (e) {}
 }
+
+window.guardarReciboEnSupabase = async function (invoiceData) {
+    if (!supabaseClient || !invoiceData) return;
+    try {
+        const payload = {
+            id: Number(invoiceData.id),
+            cliente_nombre: invoiceData.customerName || '',
+            placa: (invoiceData.carDetails && invoiceData.carDetails.plate) || '',
+            fecha: invoiceData.date || '',
+            total: invoiceData.totalDue || '',
+            estado: invoiceData.archived ? 'archived' : (invoiceData.paymentStatus || 'paid'),
+            data: invoiceData
+        };
+        const { error } = await supabaseClient
+            .from(RECEIPTS_TABLE)
+            .upsert([payload], { onConflict: 'id' });
+
+        if (error) {
+            console.warn('Aviso al sincronizar recibo en tabla recibos:', error.message);
+        }
+    } catch (err) {
+        console.warn('Error de red al guardar en recibos:', err);
+    }
+};
 
 async function refreshClientsCache() {
     const fallbackClients = cachedClients.length > 0 ? cachedClients : readLocalClientsCache();
