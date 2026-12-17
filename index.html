@@ -3,16 +3,30 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ULTIMATE AUTO HAUZ — Facturación e Inspección</title>
+<title>ULTIMATE AUTO SERVICE — Facturación e Inspección</title>
 <link rel="stylesheet" href="styles.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
+<!-- AVISO A PANTALLA COMPLETA DE CALENDARIO (UNA VEZ ANTES Y UNA VEZ EL DÍA) -->
+<div id="calendar-alert-overlay" class="no-print" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.92); z-index:11000; justify-content:center; align-items:center; padding:20px;">
+    <div style="background:#ffffff; width:100%; max-width:560px; border-radius:12px; padding:26px; box-shadow:0 12px 35px rgba(0,0,0,0.45); border-top:6px solid #0d6efd;">
+        <div id="calendar-alert-badge" style="display:inline-block; background:#dbeafe; color:#1e40af; font-weight:bold; font-size:12px; padding:4px 10px; border-radius:999px; margin-bottom:10px;">AVISO DEL CALENDARIO</div>
+        <h2 id="calendar-alert-title" style="margin:0 0 8px 0; font-size:22px; color:#0f172a;">Recordatorio Programado</h2>
+        <p id="calendar-alert-meta" style="margin:0 0 14px 0; font-size:14px; font-weight:bold; color:#d9534f;"></p>
+        <div id="calendar-alert-body" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px; font-size:14px; color:#1e293b; margin-bottom:20px; white-space:pre-wrap;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <button type="button" onclick="openCalendarFromAlert()" style="background:#0d6efd; color:#fff; border:none; padding:10px 16px; border-radius:6px; font-weight:bold; font-size:13px;">📅 Abrir Calendario</button>
+            <button type="button" onclick="dismissCalendarAlert()" style="background:#198754; color:#fff; border:none; padding:10px 18px; border-radius:6px; font-weight:bold; font-size:13px;">✓ Entendido</button>
+        </div>
+    </div>
+</div>
+
 <!-- PANTALLA DE INICIO DE SESIÓN -->
-<div id="login-overlay">
+<div id="login-overlay" class="login-with-bg">
     <div id="login-form-box">
-        <h2>ULTIMATE AUTO HAUZ</h2>
+        <h2>ULTIMATE AUTO SERVICE</h2>
         <form id="login-form">
             <input type="text" id="username" placeholder="Usuario" required autocomplete="username">
             <input type="password" id="password" placeholder="Contraseña" required autocomplete="current-password">
@@ -25,9 +39,21 @@
 <!-- CONTENEDOR PRINCIPAL DE LA APLICACIÓN -->
 <div id="app-container" class="invoice-box" style="display:none;">
 
+    <!-- BARRA SUPERIOR CON TEMPORIZADOR DE 10 MINUTOS -->
+    <div id="top-session-bar" class="no-print session-timer-bar">
+        <div style="font-weight:bold; color:#0f172a;">
+            🛠️ ULTIMATE AUTO SERVICE
+        </div>
+        <div class="timer-controls-group">
+            <span id="ten-min-timer-display" class="timer-badge">⏱️ 10:00</span>
+            <button type="button" id="timer-toggle-btn" class="timer-btn timer-btn-start" onclick="toggleTenMinuteTimer()">Iniciar</button>
+            <button type="button" class="timer-btn timer-btn-reset" onclick="resetTenMinuteTimer()">Reiniciar 10m</button>
+        </div>
+    </div>
+
     <!-- MENÚ PRINCIPAL -->
     <div id="main-menu" class="screen">
-        <h2>ULTIMATE AUTO HAUZ — Panel Principal</h2>
+        <h2>ULTIMATE AUTO SERVICE — Panel Principal</h2>
 
         <div id="startup-notes-banner" class="startup-notes-banner" style="display:none;"></div>
 
@@ -53,6 +79,12 @@
             <button type="button" class="menu-button" style="background-color:#0d6efd;" onclick="showScreen('monthly-summary-screen')">
                 📅 Trabajos por Mes
             </button>
+            <button type="button" class="menu-button" style="background-color:#0f766e;" onclick="showScreen('calendar-screen')">
+                🗓️ Calendario
+            </button>
+            <button type="button" class="menu-button" style="background-color:#7c3aed;" onclick="showScreen('users-screen')">
+                👥 Usuarios
+            </button>
             <button type="button" class="menu-button" style="background-color:#eab308; color:#000;" onclick="showScreen('notes-screen')">
                 📝 Notas y Recordatorios
             </button>
@@ -76,6 +108,52 @@
             </button>
             <input type="file" id="import-json-file" accept=".json,application/json" style="display:none;" onchange="handleImportBackupFile(event)">
         </div>
+    </div>
+
+    <!-- PANTALLA DE USUARIOS (CLIENTES, USUARIO Y CONTRASEÑA) -->
+    <div id="users-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>👥 Usuarios de Clientes</h2>
+        <p style="font-size:12px; color:#64748b; margin-bottom:14px;">Consulta o edita el usuario y contraseña asignados a cada cliente registrado.</p>
+
+        <div style="margin-bottom:14px; display:flex; gap:10px;">
+            <input type="text" id="user-search-input" placeholder="Buscar cliente o usuario..." onkeyup="renderUsersScreen()" style="flex:1; padding:8px 12px; border:1px solid #cbd5e1; border-radius:5px;">
+        </div>
+
+        <div id="users-list-container"></div>
+    </div>
+
+    <!-- PANTALLA DE CALENDARIO TIPO ALMANAQUE A PANTALLA COMPLETA -->
+    <div id="calendar-screen" class="screen calendar-fullscreen-screen">
+        <div class="calendar-top-toolbar">
+            <button type="button" class="back-button" style="margin-bottom:0;" onclick="showScreen('main-menu')">← Back to Menu</button>
+            <h2 style="margin:0;">🗓️ Calendario del Taller</h2>
+            <div class="calendar-nav-controls">
+                <button type="button" class="cal-nav-btn" onclick="changeCalendarMonth(-1)">◀ Mes anterior</button>
+                <strong id="calendar-month-label" style="font-size:16px; min-width:160px; text-align:center;"></strong>
+                <button type="button" class="cal-nav-btn" onclick="changeCalendarMonth(1)">Mes siguiente ▶</button>
+            </div>
+        </div>
+
+        <div class="calendar-event-creator">
+            <input type="date" id="cal-event-date" class="cal-input">
+            <input type="time" id="cal-event-time" class="cal-input" value="09:00">
+            <input type="text" id="cal-event-title" class="cal-input" style="flex:2;" placeholder="¿Qué hay que hacer ese día? (Ej. Revisión frenos / Entrega carro)...">
+            <button type="button" onclick="addCalendarEvent()" style="background:#198754; color:#fff; border:none; padding:9px 16px; border-radius:6px; font-weight:bold;">+ Marcar Día</button>
+        </div>
+
+        <div class="calendar-weekdays-grid">
+            <div>Lun</div>
+            <div>Mar</div>
+            <div>Mié</div>
+            <div>Jue</div>
+            <div>Vie</div>
+            <div>Sáb</div>
+            <div>Dom</div>
+        </div>
+        <div id="calendar-almanac-grid" class="calendar-almanac-grid"></div>
+
+        <div id="calendar-selected-day-panel" class="calendar-day-detail"></div>
     </div>
 
     <!-- PANTALLA SECRETA: DEUDAS PERSONALES Y AUDITORÍA -->
@@ -163,7 +241,7 @@
         <div id="vehicle-history-print-area" style="background: white; padding: 15px; border-radius: 8px; border: 1px solid #ddd; position: relative; z-index: 1;">
             <div style="text-align: center; margin-bottom: 15px; border-bottom: 2px solid #000; padding-bottom: 8px;">
                 <h1 style="color: #000; margin: 0; font-size: 20px;">HISTORIAL DE MANTENIMIENTO</h1>
-                <p style="margin: 4px 0 0 0; color: #444; font-weight: bold; font-size: 11px;">ULTIMATE AUTO HAUZ | (773) 537-5917</p>
+                <p style="margin: 4px 0 0 0; color: #444; font-weight: bold; font-size: 11px;">ULTIMATE AUTO SERVICE | (773) 537-5917</p>
             </div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; background: #f9f9f9; padding: 12px; border-radius: 5px; border: 1px solid #eee;">
@@ -227,6 +305,7 @@
 
         <div class="client-subtabs">
             <button type="button" id="tab-client-vehicles" class="subtab-btn active-tab" onclick="switchClientHistoryTab('vehicles')">🚗 Vehículos</button>
+            <button type="button" id="tab-client-inspections" class="subtab-btn" onclick="switchClientHistoryTab('inspections')">🔍 Inspecciones</button>
             <button type="button" id="tab-client-monthly" class="subtab-btn" onclick="switchClientHistoryTab('monthly')">📅 Trabajos por Mes</button>
             <button type="button" id="tab-client-debts" class="subtab-btn" onclick="switchClientHistoryTab('debts')">💳 Deudas / Pendientes</button>
         </div>
@@ -234,6 +313,11 @@
         <div id="client-vehicles-panel">
             <p>Vehículos registrados (Click para ver historial de trabajos):</p>
             <div id="history-list"></div>
+        </div>
+
+        <div id="client-inspections-panel" style="display:none;">
+            <p>Inspecciones registradas para este cliente:</p>
+            <div id="client-inspections-list"></div>
         </div>
 
         <div id="client-monthly-panel" style="display:none;">
@@ -247,7 +331,7 @@
         </div>
     </div>
 
-    <!-- PANTALLA PRINCIPAL DE FACTURA / INSPECCIÓN -->
+    <!-- PANTALLA PRINCIPAL DE FACTURA / INSPECCIÓN (DISEÑO INTACTO) -->
     <div id="invoice-content" class="screen">
         <button type="button" class="back-button" onclick="cancelInvoice()">← Cancel & Back</button>
 
@@ -267,7 +351,7 @@
                 <div class="header-left">
                     <img src="LOGOTIPO.png" alt="Logo" class="taller-logo" onerror="this.style.display='none'">
                     <div class="taller-info">
-                        <h2>ULTIMATE AUTO HAUZ</h2>
+                        <h2>ULTIMATE AUTO SERVICE</h2>
                         <p>1246 N PULASKI RD, CHICAGO IL 60651</p>
                         <p>PHONE: (773) 537-5917</p>
                         <p>LICENCE NO: **2463157**</p>
@@ -407,7 +491,7 @@
         </div>
     </div>
 
-    <!-- VISOR DE FACTURA GUARDADA -->
+    <!-- VISOR DE FACTURA / INSPECCIÓN GUARDADA -->
     <div id="invoice-viewer" class="screen">
         <div id="invoice-viewer-controls">
             <button type="button" class="back-button" id="viewer-back-btn" onclick="goBackFromViewer()">← Back</button>
@@ -419,6 +503,44 @@
         <div id="viewer-content-area"></div>
     </div>
 
+</div>
+
+<!-- MODAL: REGISTRAR NUEVO CLIENTE CON LOGO -->
+<div id="new-client-modal" class="no-print" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.7); z-index:10000; justify-content:center; align-items:center; padding:15px;">
+    <div style="background:#fff; width:100%; max-width:440px; border-radius:12px; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,0.35); position:relative;">
+        <div style="text-align:center; margin-bottom:18px; border-bottom:2px solid #f1f5f9; padding-bottom:14px;">
+            <img src="LOGOTIPO.png" alt="Logo" class="high-res-img" style="max-width:84px; max-height:84px; object-fit:contain; margin-bottom:8px;" onerror="this.style.display='none'">
+            <h2 style="margin:0; font-size:18px; color:#0f172a;">ULTIMATE AUTO SERVICE</h2>
+            <p style="margin:4px 0 0 0; font-size:12px; color:#64748b;">Registrar Nuevo Cliente</p>
+        </div>
+
+        <form id="new-client-form" onsubmit="submitNewClientForm(event)">
+            <div style="margin-bottom:12px;">
+                <label for="nc-name" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Nombre Completo *</label>
+                <input type="text" id="nc-name" required placeholder="Ej. Juan Pérez" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label for="nc-phone" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Teléfono (Solo números)</label>
+                <input type="tel" id="nc-phone" inputmode="numeric" pattern="[0-9]*" placeholder="Ej. 7735551234" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;" oninput="this.value = this.value.replace(/[^0-9]/g, '');">
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label for="nc-license" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Licencia de Conducir (Opcional)</label>
+                <input type="text" id="nc-license" placeholder="No. de licencia" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+            </div>
+
+            <div style="margin-bottom:16px;">
+                <label for="nc-notes" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Notas / Referencia (Opcional)</label>
+                <textarea id="nc-notes" rows="2" placeholder="Ej. Dirección o dato adicional..." style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; font-family:Arial,sans-serif; resize:vertical;"></textarea>
+            </div>
+
+            <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" onclick="closeNewClientModal()" style="background:#6c757d; color:#fff; border:none; padding:9px 16px; border-radius:6px; font-weight:bold; font-size:13px;">Cancelar</button>
+                <button type="submit" style="background:#28a745; color:#fff; border:none; padding:9px 18px; border-radius:6px; font-weight:bold; font-size:13px;">💾 Guardar Cliente</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <script>
