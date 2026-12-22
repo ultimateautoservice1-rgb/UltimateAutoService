@@ -439,3 +439,18 @@ export class DebtsReportsModule {
         });
     }
 }
+
+export function openNewInvoiceFlow(mode = 'paid') {
+    if (typeof window.openNewInvoiceFlow === 'function') {
+        return window.openNewInvoiceFlow(mode);
+    }
+    const screen = document.getElementById('select-client-invoice');
+    const title = document.getElementById('select-client-title');
+    if (title) {
+        title.textContent = mode === 'pending'
+            ? '⏳ Nueva Factura Pendiente - Seleccionar Cliente'
+            : '📄 Nueva Factura (Pagada) - Seleccionar Cliente';
+    }
+    document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+    if (screen) screen.classList.add('active');
+}
