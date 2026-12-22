@@ -442,6 +442,22 @@ export class DebtsReportsModule {
 
 let sharedDeps = {};
 
+function resolveClientsArray() {
+    const fromDeps = typeof sharedDeps.getClients === 'function' ? sharedDeps.getClients() : null;
+    if (Array.isArray(fromDeps) && fromDeps.length) return fromDeps;
+
+    const candidates = [
+        window.clientsCache,
+        window.cachedClients,
+        window.clients,
+        window.allClients
+    ];
+    for (const arr of candidates) {
+        if (Array.isArray(arr) && arr.length) return arr;
+    }
+    return [];
+}
+
 export function setDebtsReportsDeps(deps = {}) {
     sharedDeps = { ...sharedDeps, ...deps };
 }
@@ -471,9 +487,12 @@ export function renderClientList(containerEl, mode = false) {
         return window.renderClientList(containerEl, mode);
     }
     if (!containerEl) return;
-    const clients = (typeof sharedDeps.getClients === 'function' ? sharedDeps.getClients() : []) || [];
+
+    const clients = resolveClientsArray();
     const sorted = [...clients].sort((a, b) =>
-        String(a?.name || a?.customerName || '').localeCompare(String(b?.name || b?.customerName || ''))
+        String(a?.name || a?.customerName || a?.nombre || '').localeCompare(
+            String(b?.name || b?.customerName || b?.nombre || '')
+        )
     );
 
     if (!sorted.length) {
@@ -482,8 +501,14 @@ export function renderClientList(containerEl, mode = false) {
     }
 
     containerEl.innerHTML = sorted.map(client => {
-        const name = escapeHtml(client?.name || client?.customerName || 'Cliente');
-        return `<div class="panel" style="margin-bottom:8px;"><strong>${name}</strong></div>`;
+        const name = escapeHtml(client?.name || client?.customerName || client?.nombre || 'Cliente');
+        const phone = escapeHtml(client?.phone || client?.telefono || '');
+        return `
+            <div class="panel" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                <strong>${name}</strong>
+                ${phone ? `<span style="opacity:0.8;">${phone}</span>` : ''}
+            </div>
+        `;
     }).join('');
 }
 
