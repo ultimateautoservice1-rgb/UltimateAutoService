@@ -4447,9 +4447,8 @@ document.getElementById('login-form').addEventListener('submit', async function 
                 <input type="email" id="batch-email-input" value="${escapeHtml(defaultEmail)}" placeholder="admin@drivemevo.com" style="width:100%; padding:9px 12px; border-radius:6px; border:1px solid #38bdf8; background:#020617; color:#fff; margin-bottom:14px;">
                 <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;">
                     <button type="button" class="timer-btn timer-btn-reset" onclick="closeBatchMasterPdfModal()">Cancelar</button>
-                    <button type="button" class="btn-invoice-link" onclick="runBatchMasterPdf(false)">🖨️ Generar PDF Maestro</button>
-                    <button type="button" class="btn-pay-action" onclick="runBatchMasterPdf(true)">✉️ PDF + Gmail Borrador</button>
-                    <button type="button" class="btn-abonar-action" onclick="sendBatchViaEdgeFunction()">⚡ Enviar (Edge 1-Clic)</button>
+                    <button type="button" class="btn-invoice-link" onclick="runBatchMasterPdf(false)">👁️ Ver PDF Maestro</button>
+                    <button type="button" class="btn-pay-action" onclick="runBatchMasterPdf(true)">✉️ Borrador Gmail</button>
                 </div>
             </div>
         `;
@@ -4461,7 +4460,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
         if (modal) modal.style.display = 'none';
     };
 
-    function buildMasterPlatePdfHTML(vehicleData, selectedInvoices) {
+    function buildMasterPlatePdfHTML(vehicleData, selectedInvoices, email) {
         const paidList = selectedInvoices.filter(i => !isInvoicePending(i));
         const pendingList = selectedInvoices.filter(i => isInvoicePending(i));
 
@@ -4471,23 +4470,23 @@ document.getElementById('login-form').addEventListener('submit', async function 
 
         const paidRows = paidList.length > 0 ? paidList.map(i => `
             <tr>
-                <td style="border:1px solid #cbd5e1; padding:5px;">${formatInvoiceFolio(i)}</td>
-                <td style="border:1px solid #cbd5e1; padding:5px;">${escapeHtml(normalizeDateStringToUS(i.date))}</td>
-                <td style="border:1px solid #cbd5e1; padding:5px;">${escapeHtml(i.paidAt || '—')}</td>
-                <td style="border:1px solid #cbd5e1; padding:5px; text-align:right;">${escapeHtml(i.totalDue || '$0.00')}</td>
+                <td style="border:1px solid #cbd5e1; padding:4px 6px;">${formatInvoiceFolio(i)}</td>
+                <td style="border:1px solid #cbd5e1; padding:4px 6px;">${escapeHtml(normalizeDateStringToUS(i.date))}</td>
+                <td style="border:1px solid #cbd5e1; padding:4px 6px;">${escapeHtml(i.paidAt || '—')}</td>
+                <td style="border:1px solid #cbd5e1; padding:4px 6px; text-align:right;">${escapeHtml(i.totalDue || '$0.00')}</td>
             </tr>
         `).join('') : '<tr><td colspan="4" style="border:1px solid #cbd5e1; padding:6px; text-align:center;">—</td></tr>';
 
         const pendingRows = pendingList.length > 0 ? pendingList.map(i => `
             <tr>
-                <td style="border:1px solid #cbd5e1; padding:5px;">${formatInvoiceFolio(i)}</td>
-                <td style="border:1px solid #cbd5e1; padding:5px;">${escapeHtml(normalizeDateStringToUS(i.date))}</td>
-                <td style="border:1px solid #cbd5e1; padding:5px; text-align:right;">${escapeHtml(i.totalDue || '$0.00')}</td>
-                <td style="border:1px solid #cbd5e1; padding:5px; text-align:right; color:#b91c1c; font-weight:bold;">${formatPrice(getInvoiceRemainingBalance(i))}</td>
+                <td style="border:1px solid #cbd5e1; padding:4px 6px;">${formatInvoiceFolio(i)}</td>
+                <td style="border:1px solid #cbd5e1; padding:4px 6px;">${escapeHtml(normalizeDateStringToUS(i.date))}</td>
+                <td style="border:1px solid #cbd5e1; padding:4px 6px; text-align:right;">${escapeHtml(i.totalDue || '$0.00')}</td>
+                <td style="border:1px solid #cbd5e1; padding:4px 6px; text-align:right; color:#b91c1c; font-weight:bold;">${formatPrice(getInvoiceRemainingBalance(i))}</td>
             </tr>
         `).join('') : '<tr><td colspan="4" style="border:1px solid #cbd5e1; padding:6px; text-align:center;">—</td></tr>';
 
-        const pages = selectedInvoices.map((inv, idx) => {
+        const invoicesHtml = selectedInvoices.map((inv) => {
             const pending = isInvoicePending(inv);
             const stampText = pending
                 ? `PENDIENTE — SALDO ${formatPrice(getInvoiceRemainingBalance(inv))}`
@@ -4496,28 +4495,28 @@ document.getElementById('login-form').addEventListener('submit', async function 
             const det = inv.carDetails || vehicleData.carDetails || {};
             const itemsHtml = (inv.items || []).map((it, i) => `
                 <tr>
-                    <td style="border:1px solid #cbd5e1; padding:6px; text-align:center;">${i + 1}</td>
-                    <td style="border:1px solid #cbd5e1; padding:6px;">${escapeHtml(it.description || '').replace(/\n/g, '<br>')}</td>
-                    <td style="border:1px solid #cbd5e1; padding:6px; text-align:right;">${escapeHtml(it.cost || '$0.00')}</td>
+                    <td style="border:1px solid #cbd5e1; padding:5px 7px; text-align:center; width:36px;">${i + 1}</td>
+                    <td style="border:1px solid #cbd5e1; padding:5px 7px;">${escapeHtml(it.description || '').replace(/\n/g, '<br>')}</td>
+                    <td style="border:1px solid #cbd5e1; padding:5px 7px; text-align:right; width:110px;">${escapeHtml(it.cost || '$0.00')}</td>
                 </tr>
             `).join('');
 
             return `
-                <div style="${idx > 0 ? 'page-break-before:always; break-before:page;' : ''} border:1px solid #334155; padding:18px; border-radius:8px; margin-bottom:18px; background:#fff; color:#0f172a;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:10px;">
-                        <div>
+                <div style="break-inside:avoid; page-break-inside:avoid; border:1px solid #334155; padding:12px 14px; border-radius:6px; margin-top:12px; background:#fff; color:#0f172a; width:100%; box-sizing:border-box;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1.5px solid #0f172a; padding-bottom:6px; margin-bottom:8px;">
+                        <div style="font-size:13px;">
                             <strong>Ultimate Auto Service</strong> • Folio: <strong>${formatInvoiceFolio(inv)}</strong> • Fecha: ${escapeHtml(normalizeDateStringToUS(inv.date))}
                         </div>
-                        <span style="border:2px solid ${stampColor}; color:${stampColor}; padding:3px 10px; font-weight:bold; border-radius:4px; font-size:11px;">${escapeHtml(stampText)}</span>
+                        <span style="border:1.5px solid ${stampColor}; color:${stampColor}; padding:2px 8px; font-weight:bold; border-radius:4px; font-size:11px;">${escapeHtml(stampText)}</span>
                     </div>
-                    <div style="font-size:12px; margin-bottom:10px;">
+                    <div style="font-size:12px; margin-bottom:8px; color:#334155;">
                         Cliente: <strong>${escapeHtml(inv.customerName || vehicleData.client.name || '—')}</strong> • Placa: <strong>${escapeHtml(det.plate || vehicleData.plate)}</strong> • VIN: ${escapeHtml(det.vin || '—')} • Millaje: ${escapeHtml(det.mileage || '—')}
                     </div>
-                    <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
-                        <thead><tr style="background:#f1f5f9;"><th style="border:1px solid #cbd5e1; padding:6px;">#</th><th style="border:1px solid #cbd5e1; padding:6px; text-align:left;">Descripción</th><th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Total</th></tr></thead>
+                    <table style="width:100%; border-collapse:collapse; margin-bottom:8px; font-size:12px;">
+                        <thead><tr style="background:#f1f5f9;"><th style="border:1px solid #cbd5e1; padding:5px;">#</th><th style="border:1px solid #cbd5e1; padding:5px; text-align:left;">Descripción</th><th style="border:1px solid #cbd5e1; padding:5px; text-align:right;">Total</th></tr></thead>
                         <tbody>${itemsHtml}</tbody>
                     </table>
-                    <div style="text-align:right; font-weight:bold;">TOTAL: ${escapeHtml(inv.totalDue || '$0.00')}</div>
+                    <div style="text-align:right; font-weight:bold; font-size:13px;">TOTAL: ${escapeHtml(inv.totalDue || '$0.00')}</div>
                 </div>
             `;
         }).join('');
@@ -4525,42 +4524,65 @@ document.getElementById('login-form').addEventListener('submit', async function 
         const carText = `${vehicleData.carDetails.year || ''} ${vehicleData.carDetails.make || ''} ${vehicleData.carDetails.model || ''}`.trim() || '—';
 
         return `
-            <div style="background:#fff; color:#0f172a; padding:20px; border-radius:8px;">
-                <div style="border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:14px;">
-                    <h2 style="margin:0; color:#0f172a;">REPORTE MAESTRO POR PLACA — ${escapeHtml(vehicleData.plate)}</h2>
+            <div style="background:#fff; color:#0f172a; padding:16px; border-radius:8px; width:100%; box-sizing:border-box;">
+                <div class="no-print" style="display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; background:#0f172a; color:#fff; padding:10px 12px; border-radius:8px; margin-bottom:14px;">
+                    <div style="font-size:12px;">
+                        <strong>Vista previa PDF Maestro</strong> — Placa <strong>${escapeHtml(vehicleData.plate)}</strong>
+                        ${email ? ` • Para: <strong>${escapeHtml(email)}</strong>` : ''}
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" onclick="window.print()" style="background:#2563eb; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Guardar / Imprimir PDF</button>
+                        <button type="button" onclick="openGmailDraftFromPreview()" style="background:#16a34a; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-weight:bold; cursor:pointer;">✉️ Abrir Gmail</button>
+                        <button type="button" onclick="goBackFromViewer()" style="background:#475569; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-weight:bold; cursor:pointer;">← Volver</button>
+                    </div>
+                </div>
+
+                <div style="border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:12px;">
+                    <h2 style="margin:0; color:#0f172a; font-size:18px;">REPORTE MAESTRO POR PLACA — ${escapeHtml(vehicleData.plate)}</h2>
                     <p style="margin:4px 0 0 0; font-size:12px;">
-                        VIN: <strong>${escapeHtml(vehicleData.carDetails.vin || '—')}</strong> • Modelo: <strong>${escapeHtml(carText)}</strong> • Cantidad de facturas: <strong>${selectedInvoices.length}</strong>
+                        VIN: <strong>${escapeHtml(vehicleData.carDetails.vin || '—')}</strong> • Modelo: <strong>${escapeHtml(carText)}</strong> • Facturas: <strong>${selectedInvoices.length}</strong>
                     </p>
                 </div>
 
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px;">
-                    <div style="border:1px solid #16a34a; border-radius:6px; padding:10px;">
-                        <strong style="color:#15803d;">PAGADAS (${paidList.length})</strong>
-                        <table style="width:100%; border-collapse:collapse; font-size:11px; margin-top:6px;">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:10px; margin-bottom:12px;">
+                    <div style="border:1px solid #16a34a; border-radius:6px; padding:8px;">
+                        <strong style="color:#15803d; font-size:12px;">PAGADAS (${paidList.length})</strong>
+                        <table style="width:100%; border-collapse:collapse; font-size:11px; margin-top:5px;">
                             <thead><tr style="background:#f0fdf4;"><th style="border:1px solid #cbd5e1; padding:4px;">Folio</th><th style="border:1px solid #cbd5e1; padding:4px;">Fecha</th><th style="border:1px solid #cbd5e1; padding:4px;">Pago</th><th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Monto</th></tr></thead>
                             <tbody>${paidRows}</tbody>
                         </table>
                     </div>
-                    <div style="border:1px solid #dc2626; border-radius:6px; padding:10px;">
-                        <strong style="color:#b91c1c;">PENDIENTES (${pendingList.length})</strong>
-                        <table style="width:100%; border-collapse:collapse; font-size:11px; margin-top:6px;">
+                    <div style="border:1px solid #dc2626; border-radius:6px; padding:8px;">
+                        <strong style="color:#b91c1c; font-size:12px;">PENDIENTES (${pendingList.length})</strong>
+                        <table style="width:100%; border-collapse:collapse; font-size:11px; margin-top:5px;">
                             <thead><tr style="background:#fef2f2;"><th style="border:1px solid #cbd5e1; padding:4px;">Folio</th><th style="border:1px solid #cbd5e1; padding:4px;">Fecha</th><th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Total</th><th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Saldo</th></tr></thead>
                             <tbody>${pendingRows}</tbody>
                         </table>
                     </div>
                 </div>
 
-                <div style="background:#f8fafc; border:1px solid #cbd5e1; padding:10px 14px; border-radius:6px; margin-bottom:18px; display:flex; justify-content:space-between; flex-wrap:wrap; font-weight:bold;">
+                <div style="background:#f8fafc; border:1px solid #cbd5e1; padding:8px 12px; border-radius:6px; margin-bottom:12px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-weight:bold; font-size:12px;">
                     <span>Total Pagado: ${formatPrice(totalPaid)}</span>
                     <span style="color:#b91c1c;">Saldo Pendiente: ${formatPrice(totalPendingBalance)}</span>
                     <span>Total General: ${formatPrice(grandTotal)}</span>
                 </div>
 
-                <div style="page-break-after:always; break-after:page;"></div>
-                ${pages}
+                <div style="font-size:13px; font-weight:bold; color:#0f172a; margin-top:8px;">Detalle de Invoices</div>
+                ${invoicesHtml}
             </div>
         `;
     }
+
+    window.__lastBatchEmailDraft = null;
+
+    window.openGmailDraftFromPreview = function () {
+        const draft = window.__lastBatchEmailDraft;
+        if (!draft) return;
+        const subject = encodeURIComponent(draft.subject);
+        const body = encodeURIComponent(draft.body);
+        const toParam = draft.email ? `&to=${encodeURIComponent(draft.email)}` : '';
+        window.open(`https://mail.google.com/mail/?view=cm&fs=1${toParam}&su=${subject}&body=${body}`, '_blank', 'noopener');
+    };
 
     window.runBatchMasterPdf = function (openGmailDraft = false) {
         if (!activeVehicleBatchData) return;
@@ -4574,9 +4596,23 @@ document.getElementById('login-form').addEventListener('submit', async function 
             ? active.filter(inv => selectedVehicleInvoiceIds.has(String(inv.id)))
             : active;
 
+        const paidTotal = selected.filter(i => !isInvoicePending(i)).reduce((s, i) => s + parseMoneyNumber(i.totalDue), 0);
+        const pendingTotal = selected.filter(i => isInvoicePending(i)).reduce((s, i) => s + getInvoiceRemainingBalance(i), 0);
+        const foliosText = selected.map(i => formatInvoiceFolio(i)).join(', ');
+
+        window.__lastBatchEmailDraft = {
+            email,
+            subject: `Facturas placa ${activeVehicleBatchData.plate} — Ultimate Auto Service`,
+            body:
+                `Hola,\n\n` +
+                `Resumen placa ${activeVehicleBatchData.plate} (${selected.length} factura(s): ${foliosText}).\n` +
+                `Total Pagado: ${formatPrice(paidTotal)} | Saldo Pendiente: ${formatPrice(pendingTotal)}\n\n` +
+                `(Recuerda guardar este PDF Maestro desde "Guardar / Imprimir PDF" y adjuntarlo al correo.)\n\nUltimate Auto Service`
+        };
+
         const viewerArea = document.getElementById('viewer-content-area');
         if (viewerArea) {
-            viewerArea.innerHTML = buildMasterPlatePdfHTML(activeVehicleBatchData, selected);
+            viewerArea.innerHTML = buildMasterPlatePdfHTML(activeVehicleBatchData, selected, email);
             previousViewerScreen = 'vehicle-history-screen';
             const restoreBtn = document.getElementById('viewer-restore-btn');
             if (restoreBtn) restoreBtn.style.display = 'none';
@@ -4585,44 +4621,11 @@ document.getElementById('login-form').addEventListener('submit', async function 
 
         closeBatchMasterPdfModal();
 
-        if (openGmailDraft && email) {
-            const subject = encodeURIComponent(`Facturas placa ${activeVehicleBatchData.plate} — Ultimate Auto Service`);
-            const body = encodeURIComponent(
-                `Hola,\n\nSe adjunta el reporte maestro en PDF con ${selected.length} factura(s) de la placa ${activeVehicleBatchData.plate}.\n\nUltimate Auto Service`
-            );
-            window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${subject}&body=${body}`, '_blank', 'noopener');
-        }
-
-        setTimeout(() => window.print(), 180);
-    };
-
-    window.sendBatchViaEdgeFunction = async function () {
-        if (!activeVehicleBatchData) return;
-        const email = (document.getElementById('batch-email-input')?.value || '').trim();
-        if (!email) {
-            alert('Ingresa un correo destino.');
-            return;
-        }
-        const endpoint = window.EDGE_PDF_EMAIL_URL || '';
-        if (!endpoint) {
-            alert('Aún no configuras window.EDGE_PDF_EMAIL_URL. Usa "PDF + Gmail Borrador" por ahora.');
-            return;
-        }
-        const active = (activeVehicleBatchData.invoices || []).filter(inv => !isInvoiceArchived(inv));
-        const selected = selectedVehicleInvoiceIds.size > 0
-            ? active.filter(inv => selectedVehicleInvoiceIds.has(String(inv.id)))
-            : active;
-        try {
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ to: email, plate: activeVehicleBatchData.plate, invoices: selected })
-            });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            alert(`Enviado a ${email}.`);
-            closeBatchMasterPdfModal();
-        } catch (err) {
-            alert(`Error enviando por Edge Function: ${err.message}`);
+        if (openGmailDraft) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(window.__lastBatchEmailDraft.body).catch(() => {});
+            }
+            window.openGmailDraftFromPreview();
         }
     };
 
@@ -4681,7 +4684,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
         const mode = window.__batchMode || 'print';
         window.closeBatchPdfEmailModal();
         if (mode === 'print') {
-            window.print();
+            window.runBatchMasterPdf(false);
         } else {
             const email = (document.getElementById('batch-recipient-email')?.value || '').trim();
             if (!email) {
