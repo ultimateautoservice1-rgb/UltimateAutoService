@@ -328,6 +328,52 @@ button {
     box-shadow: 0 0 18px rgba(56, 189, 248, 0.75) !important;
 }
 
+/* --- GANANCIAS RECIBIDAS (#profits-screen) --- */
+#profits-screen h2 {
+    color: #ffffff !important;
+    text-shadow: 0 0 12px rgba(34, 197, 94, 0.65);
+    margin-bottom: 12px;
+}
+
+#profits-global-summary.debt-summary-banner {
+    background: rgba(21, 128, 61, 0.22) !important;
+    border: 1px solid #22c55e !important;
+    box-shadow: 0 0 14px rgba(34, 197, 94, 0.35) !important;
+    color: #bbf7d0 !important;
+}
+
+.profit-card {
+    background: #081224 !important;
+    border: 1px solid #15803d !important;
+    border-left: 5px solid #22c55e !important;
+    border-radius: 8px;
+    padding: 13px 16px;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    box-shadow: 0 0 12px rgba(34, 197, 94, 0.18);
+}
+
+.profit-card-amount {
+    font-weight: bold;
+    font-size: 15px;
+    color: #4ade80 !important;
+    text-shadow: 0 0 8px rgba(74, 222, 128, 0.4);
+}
+
+.profit-badge {
+    background: rgba(34, 197, 94, 0.16) !important;
+    color: #86efac !important;
+    border: 1px solid #22c55e;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: bold;
+}
+
 /* --- CALENDARIO TIPO ALMANAQUE A PANTALLA COMPLETA --- */
 .calendar-fullscreen-screen {
     min-height: 82vh;
@@ -1367,7 +1413,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         gap: 15px !important;
     }
 
-    .header-left, 
+    .header-left,
     .header-right {
         width: 100% !important;
         max-width: 100% !important;
@@ -1409,8 +1455,8 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         align-items: stretch !important;
     }
 
-    #descriptionSelector, 
-    #itemTotal, 
+    #descriptionSelector,
+    #itemTotal,
     #addItemForm button {
         width: 100% !important;
     }
@@ -1431,7 +1477,8 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         flex: 1 1 auto !important;
     }
 
-    .debt-invoice-row {
+    .debt-invoice-row,
+    .profit-card {
         flex-direction: column;
         align-items: flex-start;
         gap: 6px;
@@ -1459,14 +1506,14 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         height: 100% !important;
     }
 
-    .no-print, 
+    .no-print,
     #payment-status-banner,
-    #login-overlay, 
-    .back-button, 
-    #controls, 
-    #invoice-viewer-controls, 
-    #addItemContainer, 
-    #addInspectionContainer, 
+    #login-overlay,
+    .back-button,
+    #controls,
+    #invoice-viewer-controls,
+    #addItemContainer,
+    #addInspectionContainer,
     .delete-btn,
     .inline-price-input {
         display: none !important;
