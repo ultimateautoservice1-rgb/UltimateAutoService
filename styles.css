@@ -1385,6 +1385,50 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     gap: 10px;
 }
 
+/* --- MEJORAS VISUALES (CASILLAS, BARRA DE LOTE, MODAL PDF MAESTRO Y EMAIL) --- */
+.vh-inv-checkbox {
+    width: 16px;
+    height: 16px;
+    accent-color: #00e5ff;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+#vh-batch-toolbar {
+    background: #081224 !important;
+    border: 1px solid #00d4ff !important;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 14px rgba(0, 212, 255, 0.22);
+}
+
+#vh-selection-counter {
+    background: rgba(0, 212, 255, 0.14);
+    color: #7dd3fc;
+    border: 1px solid rgba(0, 229, 255, 0.45);
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+#batch-pdf-email-modal input[type="email"]:focus {
+    outline: none;
+    border-color: #00e5ff !important;
+    box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.25);
+}
+
+#nc-email {
+    background: #040811 !important;
+    color: #f8fafc !important;
+    border: 1px solid #0284c7 !important;
+}
+
+#nc-email:focus {
+    outline: none;
+    border-color: #00e5ff !important;
+    box-shadow: 0 0 14px rgba(0, 229, 255, 0.45) !important;
+}
+
 /* --- ADAPTACIÓN RESPONSIVA PARA TELÉFONOS (MOBILE) --- */
 @media screen and (max-width: 768px) {
     .invoice-box {
@@ -1509,6 +1553,9 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     .no-print,
     #payment-status-banner,
     #login-overlay,
+    #vh-batch-toolbar,
+    #batch-pdf-email-modal,
+    .vh-inv-checkbox,
     .back-button,
     #controls,
     #invoice-viewer-controls,
@@ -1630,3 +1677,4 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         background: transparent !important;
     }
 }
+```[cite: 8]
