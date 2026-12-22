@@ -24,7 +24,7 @@ img.high-res-img,
     image-rendering: -webkit-optimize-contrast;
 }
 
-/* --- LOGIN OVERLAY CON FONDO.JPG --- */
+/* --- LOGIN OVERLAY WITH FONDO.JPG --- */
 #login-overlay {
     position: fixed;
     top: 0;
@@ -114,7 +114,7 @@ img.high-res-img,
     box-shadow: 0 0 28px rgba(0, 229, 255, 0.95) !important;
 }
 
-/* --- BARRA TEMPORIZADOR POR INACTIVIDAD --- */
+/* --- INACTIVITY TIMER BAR --- */
 .session-timer-bar {
     display: flex;
     justify-content: space-between;
@@ -304,7 +304,7 @@ button {
     box-shadow: 0 0 22px rgba(0, 240, 255, 0.75), inset 0 0 14px rgba(0, 240, 255, 0.25) !important;
 }
 
-/* Botones inferiores de respaldo / migración / auditoría */
+/* Bottom backup / migration / audit buttons */
 .invoice-box button[id*="export"],
 .invoice-box button[id*="import"],
 .invoice-box button[id*="migrar"],
@@ -328,7 +328,7 @@ button {
     box-shadow: 0 0 18px rgba(56, 189, 248, 0.75) !important;
 }
 
-/* --- GANANCIAS RECIBIDAS (#profits-screen) --- */
+/* --- PROFITS RECEIVED (#profits-screen) --- */
 #profits-screen h2 {
     color: #ffffff !important;
     text-shadow: 0 0 12px rgba(34, 197, 94, 0.65);
@@ -374,7 +374,7 @@ button {
     font-weight: bold;
 }
 
-/* --- CALENDARIO TIPO ALMANAQUE A PANTALLA COMPLETA --- */
+/* --- FULL-SCREEN ALMANAC CALENDAR --- */
 .calendar-fullscreen-screen {
     min-height: 82vh;
 }
@@ -519,7 +519,7 @@ button {
     padding: 14px;
 }
 
-/* --- USUARIOS --- */
+/* --- USERS --- */
 .user-account-card {
     border: 1px solid #0284c7 !important;
     background: #081224 !important;
@@ -895,7 +895,7 @@ button {
     font-weight: bold;
 }
 
-/* --- HEADER FORMAT & LOGO (FACTURA) --- */
+/* --- HEADER FORMAT & LOGO (INVOICE) --- */
 .compact-header {
     display: flex;
     justify-content: space-between;
@@ -1094,7 +1094,7 @@ button {
     color: #ffffff !important;
 }
 
-/* TABLA DE ÍTEMS */
+/* ITEMS TABLE */
 #itemsTable {
     width: 100%;
     border-collapse: collapse;
@@ -1168,7 +1168,7 @@ button {
     cursor: pointer;
 }
 
-/* --- TOTALES & FOOTER --- */
+/* --- TOTALS & FOOTER --- */
 .totals-box {
     margin-left: auto;
     width: 280px;
@@ -1262,7 +1262,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     color: #94a3b8 !important;
 }
 
-/* --- BOTONES Y LISTA DE MESES/CLIENTES --- */
+/* --- MONTH / CLIENT BUTTONS & LISTS --- */
 .month-buttons-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -1353,7 +1353,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     border-color: #00e5ff !important;
 }
 
-/* --- BANNER DE NOTAS AL ENTRAR --- */
+/* --- STARTUP NOTES BANNER --- */
 .startup-notes-banner {
     background: rgba(120, 53, 15, 0.25) !important;
     border: 1px solid #f59e0b !important;
@@ -1385,7 +1385,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     gap: 10px;
 }
 
-/* --- MEJORAS VISUALES (CASILLAS, BARRA DE LOTE, MODAL PDF MAESTRO Y EMAIL) --- */
+/* --- VISUAL ENHANCEMENTS (CHECKBOXES, BATCH TOOLBAR, MASTER PDF & EMAIL MODAL) --- */
 .vh-inv-checkbox {
     width: 16px;
     height: 16px;
@@ -1429,7 +1429,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     box-shadow: 0 0 14px rgba(0, 229, 255, 0.45) !important;
 }
 
-/* --- ADAPTACIÓN RESPONSIVA PARA TELÉFONOS (MOBILE) --- */
+/* --- MOBILE RESPONSIVE ADAPTATION --- */
 @media screen and (max-width: 768px) {
     .invoice-box {
         padding: 10px !important;
@@ -1534,7 +1534,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     }
 }
 
-/* --- ESTILOS DE IMPRESIÓN (BLANCO Y NEGRO LIMPIO, SIN HUECOS) --- */
+/* --- PRINT STYLES (CLEAN BLACK & WHITE, NO GAPS) --- */
 @media print {
     @page {
         margin: 0.35in !important;
