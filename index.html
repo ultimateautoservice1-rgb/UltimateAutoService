@@ -246,9 +246,25 @@
 
     <!-- PANTALLA HISTORIAL DEL VEHÍCULO -->
     <div id="vehicle-history-screen" class="screen">
-        <div class="no-print" style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
+        <div class="no-print" style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
             <button type="button" class="back-button" style="margin-bottom: 0;" id="vehicle-history-back-btn" onclick="goBackFromVehicleHistory()">← Volver</button>
             <button type="button" style="background-color: #28a745; color: white; padding: 8px 14px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 12px;" onclick="window.print()">🖨️ Imprimir Historial</button>
+        </div>
+
+        <!-- BARRA DE ACCIONES EN LOTE (PDF MAESTRO / ENVÍO POR CORREO) -->
+        <div id="vh-batch-toolbar" class="no-print" style="display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:10px 14px; margin-bottom:14px;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:bold; cursor:pointer; color:#e0f2fe;">
+                    <input type="checkbox" id="vh-select-all-checkbox" class="vh-inv-checkbox" onchange="toggleSelectAllVehicleInvoices(this.checked)">
+                    Seleccionar todas
+                </label>
+                <span id="vh-selection-counter">0 seleccionadas</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button type="button" onclick="openBatchPdfEmailModal('print')" style="background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:6px; font-size:12px; font-weight:bold;">📄 PDF Maestro</button>
+                <button type="button" onclick="openBatchPdfEmailModal('email')" style="background:#059669; color:#fff; border:none; padding:7px 12px; border-radius:6px; font-size:12px; font-weight:bold;">✉️ Enviar por Correo</button>
+                <button type="button" onclick="clearVehicleInvoiceSelection()" style="background:#334155; color:#fff; border:none; padding:7px 10px; border-radius:6px; font-size:12px; font-weight:bold;">Limpiar</button>
+            </div>
         </div>
 
         <div id="vehicle-history-print-area" style="background: white; padding: 15px; border-radius: 8px; border: 1px solid #ddd; position: relative; z-index: 1;">
@@ -274,9 +290,10 @@
             <table style="width: 100%; border-collapse: collapse; margin-top: 10px;" id="vh-table">
                 <thead>
                     <tr style="background-color: #e9ecef;">
-                        <th style="padding: 8px; border: 1px solid #ccc; text-align: left; width: 20%;">Fecha</th>
-                        <th style="padding: 8px; border: 1px solid #ccc; text-align: left; width: 15%;">Factura</th>
-                        <th style="padding: 8px; border: 1px solid #ccc; text-align: left; width: 50%;">Work / Part Description</th>
+                        <th class="no-print" style="padding: 8px; border: 1px solid #ccc; text-align: center; width: 5%;">Sel.</th>
+                        <th style="padding: 8px; border: 1px solid #ccc; text-align: left; width: 18%;">Fecha</th>
+                        <th style="padding: 8px; border: 1px solid #ccc; text-align: left; width: 14%;">Factura</th>
+                        <th style="padding: 8px; border: 1px solid #ccc; text-align: left; width: 48%;">Work / Part Description</th>
                         <th style="padding: 8px; border: 1px solid #ccc; text-align: right; width: 15%;">Total</th>
                         <th class="no-print" style="padding: 8px; border: 1px solid #ccc; text-align: center; width: 10%;">Acción</th>
                     </tr>
@@ -539,6 +556,11 @@
             </div>
 
             <div style="margin-bottom:12px;">
+                <label for="nc-email" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Correo Electrónico (Opcional)</label>
+                <input type="email" id="nc-email" placeholder="Ej. admin@drivemevo.com" style="width:100%; padding:9px 12px; border-radius:6px; font-size:13px;">
+            </div>
+
+            <div style="margin-bottom:12px;">
                 <label for="nc-license" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Licencia de Conducir (Opcional)</label>
                 <input type="text" id="nc-license" placeholder="No. de licencia" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
             </div>
@@ -556,6 +578,24 @@
     </div>
 </div>
 
+<!-- MODAL: PDF MAESTRO / ENVÍO POR CORREO DE FACTURAS SELECCIONADAS -->
+<div id="batch-pdf-email-modal" class="no-print" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,0.82); z-index:11500; justify-content:center; align-items:center; padding:16px;">
+    <div style="background:#081224; color:#e0f2fe; border:1px solid #00e5ff; width:100%; max-width:460px; border-radius:12px; padding:22px; box-shadow:0 14px 36px rgba(0,0,0,0.65);">
+        <h3 id="batch-modal-title" style="margin:0 0 8px 0; font-size:18px; color:#ffffff;">📄 PDF Maestro de Facturas</h3>
+        <p id="batch-modal-summary" style="margin:0 0 14px 0; font-size:12px; color:#94a3b8;"></p>
+
+        <div id="batch-email-field-wrap" style="margin-bottom:14px;">
+            <label for="batch-recipient-email" style="display:block; font-size:12px; font-weight:bold; margin-bottom:5px; color:#7dd3fc;">Correo destinatario</label>
+            <input type="email" id="batch-recipient-email" placeholder="admin@drivemevo.com" style="width:100%; padding:9px 12px; border-radius:6px; border:1px solid #0284c7; background:#040811; color:#ffffff; font-size:13px;">
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap;">
+            <button type="button" onclick="closeBatchPdfEmailModal()" style="background:#334155; color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:bold; font-size:12px;">Cancelar</button>
+            <button type="button" id="batch-modal-confirm-btn" onclick="confirmBatchAction()" style="background:#0284c7; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:bold; font-size:12px;">Confirmar</button>
+        </div>
+    </div>
+</div>
+
 <script>
     window.SUPABASE_URL = 'https://hvsuyruztwvgcfrtgull.supabase.co';
     window.SUPABASE_ANON_KEY = 'sb_publishable_J9zjBF83DTxTDR1W6KoDow_T9Tb82v_';
@@ -566,3 +606,4 @@
 <script src="app.js"></script>
 </body>
 </html>
+```[cite: 9]
