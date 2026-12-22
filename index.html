@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ultimate Auto Service — Facturación e Inspección</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="styles.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -351,7 +351,7 @@
             <!-- ENCABEZADO COMPACTO -->
             <div class="compact-header">
                 <div class="header-left">
-                    <img src="https://raw.githubusercontent.com/ultimateautoservice1-rgb/UltimateAutoService/main/LOGOTIPO.png" alt="Logo" class="taller-logo" onerror="this.onerror=null; this.src='../LOGOTIPO.png';">
+                    <img src="LOGOTIPO.png" alt="Logo" class="taller-logo" onerror="this.style.display='none'">
                     <div class="taller-info">
                         <h2>Ultimate Auto Service</h2>
                         <p>1246 N Pulaski Rd, Chicago, IL 60651</p>
@@ -511,7 +511,7 @@
 <div id="new-client-modal" class="no-print" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.7); z-index:10000; justify-content:center; align-items:center; padding:15px;">
     <div style="background:#fff; width:100%; max-width:440px; border-radius:12px; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,0.35); position:relative;">
         <div style="text-align:center; margin-bottom:18px; border-bottom:2px solid #f1f5f9; padding-bottom:14px;">
-            <img src="https://raw.githubusercontent.com/ultimateautoservice1-rgb/UltimateAutoService/main/LOGOTIPO.png" alt="Logo" class="taller-logo" onerror="this.onerror=null; this.src='../LOGOTIPO.png';">
+            <img src="LOGOTIPO.png" alt="Logo" class="high-res-img" style="max-width:84px; max-height:84px; object-fit:contain; margin-bottom:8px;" onerror="this.style.display='none'">
             <h2 style="margin:0; font-size:18px; color:#0f172a;">Ultimate Auto Service</h2>
             <p style="margin:4px 0 0 0; font-size:12px; color:#64748b;">1246 N Pulaski Rd, Chicago, IL 60651 • Nuevo Cliente</p>
         </div>
@@ -552,6 +552,6 @@
         ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY)
         : null;
 </script>
-<script type="module" src="./app.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
