@@ -1790,7 +1790,6 @@ window.saveInvoice = async function (shouldPrint = true) {
 
         const wasArchived = editingInvoiceId !== null && currentlyViewedInvoice && isInvoiceArchived(currentlyViewedInvoice);
 
-        // --- CÁLCULO DE GANANCIA (piezas, labor y cuánto le pagaron por todo) ---
         let partsCost = 0;
         let laborCharge = 0;
         let amountReceived = 0;
@@ -2037,7 +2036,6 @@ function parseMoneyNumber(val) {
     return isNaN(num) ? 0 : num;
 }
 
-// PANTALLA DE GANANCIAS RECIBIDAS
 window.renderProfitsScreen = function () {
     const container = document.getElementById('profits-list-container');
     const summaryEl = document.getElementById('profits-global-summary');
@@ -2287,7 +2285,6 @@ function buildMonthGroupsFromInvoices(invoicesList, defaultClientName = null, in
     return Object.values(groups).sort((a, b) => b.sortVal - a.sortVal);
 }
 
-// PANTALLA DE ARCHIVO POR MES
 window.selectArchiveMonth = function (monthKey) {
     activeArchiveMonthKey = monthKey;
     renderArchiveScreen();
@@ -2401,7 +2398,6 @@ window.renderArchiveScreen = function () {
     container.appendChild(listCard);
 };
 
-// FUNCIONES NAVEGACIÓN MENÚ GENERAL (TRABAJOS POR MES)
 window.selectGlobalMonth = function (monthKey) {
     activeGlobalMonthKey = monthKey;
     activeGlobalMonthClientName = null;
@@ -2775,18 +2771,6 @@ function renderClientMonthlyBreakdown(client, invoices) {
     card.appendChild(body);
     container.appendChild(card);
 }
-
-window.viewSavedInvoiceFromClientMonth = function (invoiceId, clientId) {
-    const clients = loadClients();
-    const client = clients.find(c => Number(c.id) === Number(clientId));
-    if (client) {
-        currentClient = client;
-        const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
-        if (inv) {
-            viewSavedInvoice(inv, 'client-history-screen');
-        }
-    }
-};
 
 function renderDebtInvoiceRowHtml(clientId, inv, payButtonLabel = '✅ Cobrar') {
     const paidAmt = parseFloat(inv.amountPaid) || 0;
@@ -4264,3 +4248,382 @@ document.getElementById('login-form').addEventListener('submit', async function 
         }).join('');
     };
 })();
+
+// --- 13. MEJORAS: EMAIL DE CLIENTE, SELECCIÓN POR CASILLAS (Set) Y PDF MAESTRO POR PLACA ---
+(function () {
+    const selectedVehicleInvoiceIds = new Set();
+    let activeVehicleBatchData = null;
+
+    function getClientEmailMap() {
+        try {
+            const raw = localStorage.getItem('ultimateAutoClientEmails');
+            const parsed = raw ? JSON.parse(raw) : {};
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function saveClientEmailMap(mapObj) {
+        try {
+            localStorage.setItem('ultimateAutoClientEmails', JSON.stringify(mapObj || {}));
+        } catch (e) {}
+    }
+
+    function getEmailForClient(client) {
+        if (!client) return '';
+        if (client.email) return String(client.email).trim();
+        const map = getClientEmailMap();
+        return map[String(client.id)] || '';
+    }
+
+    function setEmailForClient(clientId, email) {
+        if (!clientId) return;
+        const map = getClientEmailMap();
+        map[String(clientId)] = String(email || '').trim();
+        saveClientEmailMap(map);
+    }
+
+    const origAddNewClient = window.addNewClient;
+    if (typeof origAddNewClient === 'function') {
+        window.addNewClient = function () {
+            const form = document.getElementById('new-client-form');
+            if (form && !document.getElementById('nc-email')) {
+                const wrap = document.createElement('div');
+                wrap.style.marginBottom = '12px';
+                wrap.innerHTML = `
+                    <label for="nc-email" style="display:block; font-weight:bold; font-size:12px; margin-bottom:4px; color:#334155;">Correo Electrónico (Opcional)</label>
+                    <input type="email" id="nc-email" placeholder="Ej. admin@drivemevo.com" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+                `;
+                const licWrap = document.getElementById('nc-license')?.parentElement;
+                if (licWrap) {
+                    licWrap.insertAdjacentElement('afterend', wrap);
+                } else {
+                    form.appendChild(wrap);
+                }
+            }
+            return origAddNewClient.apply(this, arguments);
+        };
+    }
+
+    const origSubmitNewClientForm = window.submitNewClientForm;
+    if (typeof origSubmitNewClientForm === 'function') {
+        window.submitNewClientForm = async function (event) {
+            const nameVal = (document.getElementById('nc-name')?.value || '').trim();
+            const emailVal = (document.getElementById('nc-email')?.value || '').trim();
+            await origSubmitNewClientForm.apply(this, arguments);
+            if (emailVal && nameVal) {
+                const match = loadClients().find(c => String(c.name || '').toLowerCase() === nameVal.toLowerCase());
+                if (match) setEmailForClient(match.id, emailVal);
+            }
+        };
+    }
+
+    const origShowVehicleHistoryScreen = window.showVehicleHistoryScreen;
+    window.showVehicleHistoryScreen = function (vehicleData, sourceScreen) {
+        selectedVehicleInvoiceIds.clear();
+        activeVehicleBatchData = vehicleData;
+
+        origShowVehicleHistoryScreen.apply(this, arguments);
+
+        const printArea = document.getElementById('vehicle-history-print-area');
+        const table = document.getElementById('vh-table');
+        if (!printArea || !table) return;
+
+        let toolbar = document.getElementById('vh-batch-toolbar');
+        if (!toolbar) {
+            toolbar = document.createElement('div');
+            toolbar.id = 'vh-batch-toolbar';
+            toolbar.className = 'no-print';
+            toolbar.style.cssText = 'display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; background:#0f172a; color:#f8fafc; padding:10px 12px; border-radius:8px; margin-bottom:12px; border:1px solid #38bdf8;';
+            printArea.insertBefore(toolbar, table);
+        }
+
+        const activeInvoices = (vehicleData.invoices || []).filter(inv => !isInvoiceArchived(inv));
+        const tbody = table.querySelector('tbody');
+        if (tbody) {
+            Array.from(tbody.querySelectorAll('tr')).forEach((tr, idx) => {
+                const inv = activeInvoices[idx];
+                if (!inv) return;
+                const firstTd = tr.querySelector('td');
+                if (!firstTd || firstTd.querySelector('.vh-inv-checkbox')) return;
+
+                const wrap = document.createElement('label');
+                wrap.style.cssText = 'display:flex; align-items:center; gap:6px; cursor:pointer;';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'no-print vh-inv-checkbox';
+                cb.dataset.invId = String(inv.id);
+                cb.onchange = function () {
+                    if (cb.checked) selectedVehicleInvoiceIds.add(String(inv.id));
+                    else selectedVehicleInvoiceIds.delete(String(inv.id));
+                    updateBatchToolbarCounter();
+                };
+                const span = document.createElement('span');
+                span.innerHTML = firstTd.innerHTML;
+                firstTd.innerHTML = '';
+                wrap.appendChild(cb);
+                wrap.appendChild(span);
+                firstTd.appendChild(wrap);
+            });
+        }
+
+        toolbar.innerHTML = `
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                <button type="button" class="btn-invoice-link" onclick="vhSelectAllInvoices()">☑ Seleccionar todo</button>
+                <button type="button" class="btn-abonar-action" onclick="vhSelectPendingInvoices()">⏳ Seleccionar pendientes</button>
+                <button type="button" class="timer-btn timer-btn-reset" onclick="vhClearSelectedInvoices()">Limpiar</button>
+                <span id="vh-selection-counter" style="font-weight:bold; color:#38bdf8; margin-left:6px;">Seleccionadas: 0</span>
+            </div>
+            <button type="button" class="btn-pay-action" onclick="openBatchMasterPdfModal()">📄 Generar PDF / Enviar</button>
+        `;
+    };
+
+    function updateBatchToolbarCounter() {
+        const el = document.getElementById('vh-selection-counter');
+        if (el) el.textContent = `Seleccionadas: ${selectedVehicleInvoiceIds.size}`;
+    }
+
+    function syncCheckboxVisuals() {
+        document.querySelectorAll('.vh-inv-checkbox').forEach(cb => {
+            cb.checked = selectedVehicleInvoiceIds.has(String(cb.dataset.invId));
+        });
+        updateBatchToolbarCounter();
+    }
+
+    window.vhSelectAllInvoices = function () {
+        if (!activeVehicleBatchData) return;
+        const active = (activeVehicleBatchData.invoices || []).filter(inv => !isInvoiceArchived(inv));
+        selectedVehicleInvoiceIds.clear();
+        active.forEach(inv => selectedVehicleInvoiceIds.add(String(inv.id)));
+        syncCheckboxVisuals();
+    };
+
+    window.vhSelectPendingInvoices = function () {
+        if (!activeVehicleBatchData) return;
+        const active = (activeVehicleBatchData.invoices || []).filter(inv => !isInvoiceArchived(inv) && isInvoicePending(inv));
+        selectedVehicleInvoiceIds.clear();
+        active.forEach(inv => selectedVehicleInvoiceIds.add(String(inv.id)));
+        syncCheckboxVisuals();
+    };
+
+    window.vhClearSelectedInvoices = function () {
+        selectedVehicleInvoiceIds.clear();
+        syncCheckboxVisuals();
+    };
+
+    window.openBatchMasterPdfModal = function () {
+        if (!activeVehicleBatchData) return;
+        const active = (activeVehicleBatchData.invoices || []).filter(inv => !isInvoiceArchived(inv));
+        const selected = selectedVehicleInvoiceIds.size > 0
+            ? active.filter(inv => selectedVehicleInvoiceIds.has(String(inv.id)))
+            : active;
+
+        if (selected.length === 0) {
+            alert('No hay facturas para generar el PDF.');
+            return;
+        }
+
+        const client = activeVehicleBatchData.client;
+        const savedEmail = getEmailForClient(client);
+        const defaultEmail = savedEmail || (String(client?.name || '').toLowerCase().includes('tarek') ? 'admin@drivemevo.com' : '');
+
+        let modal = document.getElementById('batch-pdf-email-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'batch-pdf-email-modal';
+            modal.className = 'no-print';
+            modal.style.cssText = 'position:fixed; inset:0; background:rgba(2,6,23,0.85); z-index:12000; display:flex; justify-content:center; align-items:center; padding:16px;';
+            document.body.appendChild(modal);
+        }
+
+        modal.innerHTML = `
+            <div style="background:#0f172a; color:#f8fafc; border:1px solid #38bdf8; border-radius:12px; padding:22px; width:100%; max-width:480px; box-shadow:0 16px 40px rgba(0,0,0,0.6);">
+                <h3 style="margin:0 0 8px 0; color:#38bdf8;">📄 PDF Maestro por Placa + Correo</h3>
+                <p style="font-size:12px; color:#cbd5e1; margin-bottom:12px;">
+                    Placa <strong>${escapeHtml(activeVehicleBatchData.plate)}</strong> • Facturas incluidas: <strong>${selected.length}</strong>
+                </p>
+                <label for="batch-email-input" style="display:block; font-size:12px; font-weight:bold; margin-bottom:6px;">Correo destino (editable):</label>
+                <input type="email" id="batch-email-input" value="${escapeHtml(defaultEmail)}" placeholder="admin@drivemevo.com" style="width:100%; padding:9px 12px; border-radius:6px; border:1px solid #38bdf8; background:#020617; color:#fff; margin-bottom:14px;">
+                <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;">
+                    <button type="button" class="timer-btn timer-btn-reset" onclick="closeBatchMasterPdfModal()">Cancelar</button>
+                    <button type="button" class="btn-invoice-link" onclick="runBatchMasterPdf(false)">🖨️ Generar PDF Maestro</button>
+                    <button type="button" class="btn-pay-action" onclick="runBatchMasterPdf(true)">✉️ PDF + Gmail Borrador</button>
+                    <button type="button" class="btn-abonar-action" onclick="sendBatchViaEdgeFunction()">⚡ Enviar (Edge 1-Clic)</button>
+                </div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+    };
+
+    window.closeBatchMasterPdfModal = function () {
+        const modal = document.getElementById('batch-pdf-email-modal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    function buildMasterPlatePdfHTML(vehicleData, selectedInvoices) {
+        const paidList = selectedInvoices.filter(i => !isInvoicePending(i));
+        const pendingList = selectedInvoices.filter(i => isInvoicePending(i));
+
+        const totalPaid = paidList.reduce((acc, i) => acc + parseMoneyNumber(i.totalDue), 0);
+        const totalPendingBalance = pendingList.reduce((acc, i) => acc + getInvoiceRemainingBalance(i), 0);
+        const grandTotal = selectedInvoices.reduce((acc, i) => acc + parseMoneyNumber(i.totalDue), 0);
+
+        const paidRows = paidList.length > 0 ? paidList.map(i => `
+            <tr>
+                <td style="border:1px solid #cbd5e1; padding:5px;">${formatInvoiceFolio(i)}</td>
+                <td style="border:1px solid #cbd5e1; padding:5px;">${escapeHtml(normalizeDateStringToUS(i.date))}</td>
+                <td style="border:1px solid #cbd5e1; padding:5px;">${escapeHtml(i.paidAt || '—')}</td>
+                <td style="border:1px solid #cbd5e1; padding:5px; text-align:right;">${escapeHtml(i.totalDue || '$0.00')}</td>
+            </tr>
+        `).join('') : '<tr><td colspan="4" style="border:1px solid #cbd5e1; padding:6px; text-align:center;">—</td></tr>';
+
+        const pendingRows = pendingList.length > 0 ? pendingList.map(i => `
+            <tr>
+                <td style="border:1px solid #cbd5e1; padding:5px;">${formatInvoiceFolio(i)}</td>
+                <td style="border:1px solid #cbd5e1; padding:5px;">${escapeHtml(normalizeDateStringToUS(i.date))}</td>
+                <td style="border:1px solid #cbd5e1; padding:5px; text-align:right;">${escapeHtml(i.totalDue || '$0.00')}</td>
+                <td style="border:1px solid #cbd5e1; padding:5px; text-align:right; color:#b91c1c; font-weight:bold;">${formatPrice(getInvoiceRemainingBalance(i))}</td>
+            </tr>
+        `).join('') : '<tr><td colspan="4" style="border:1px solid #cbd5e1; padding:6px; text-align:center;">—</td></tr>';
+
+        const pages = selectedInvoices.map((inv, idx) => {
+            const pending = isInvoicePending(inv);
+            const stampText = pending
+                ? `PENDIENTE — SALDO ${formatPrice(getInvoiceRemainingBalance(inv))}`
+                : `PAGADA (${inv.paidAt || '—'})`;
+            const stampColor = pending ? '#b91c1c' : '#15803d';
+            const det = inv.carDetails || vehicleData.carDetails || {};
+            const itemsHtml = (inv.items || []).map((it, i) => `
+                <tr>
+                    <td style="border:1px solid #cbd5e1; padding:6px; text-align:center;">${i + 1}</td>
+                    <td style="border:1px solid #cbd5e1; padding:6px;">${escapeHtml(it.description || '').replace(/\n/g, '<br>')}</td>
+                    <td style="border:1px solid #cbd5e1; padding:6px; text-align:right;">${escapeHtml(it.cost || '$0.00')}</td>
+                </tr>
+            `).join('');
+
+            return `
+                <div style="${idx > 0 ? 'page-break-before:always; break-before:page;' : ''} border:1px solid #334155; padding:18px; border-radius:8px; margin-bottom:18px; background:#fff; color:#0f172a;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:10px;">
+                        <div>
+                            <strong>Ultimate Auto Service</strong> • Folio: <strong>${formatInvoiceFolio(inv)}</strong> • Fecha: ${escapeHtml(normalizeDateStringToUS(inv.date))}
+                        </div>
+                        <span style="border:2px solid ${stampColor}; color:${stampColor}; padding:3px 10px; font-weight:bold; border-radius:4px; font-size:11px;">${escapeHtml(stampText)}</span>
+                    </div>
+                    <div style="font-size:12px; margin-bottom:10px;">
+                        Cliente: <strong>${escapeHtml(inv.customerName || vehicleData.client.name || '—')}</strong> • Placa: <strong>${escapeHtml(det.plate || vehicleData.plate)}</strong> • VIN: ${escapeHtml(det.vin || '—')} • Millaje: ${escapeHtml(det.mileage || '—')}
+                    </div>
+                    <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
+                        <thead><tr style="background:#f1f5f9;"><th style="border:1px solid #cbd5e1; padding:6px;">#</th><th style="border:1px solid #cbd5e1; padding:6px; text-align:left;">Descripción</th><th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Total</th></tr></thead>
+                        <tbody>${itemsHtml}</tbody>
+                    </table>
+                    <div style="text-align:right; font-weight:bold;">TOTAL: ${escapeHtml(inv.totalDue || '$0.00')}</div>
+                </div>
+            `;
+        }).join('');
+
+        const carText = `${vehicleData.carDetails.year || ''} ${vehicleData.carDetails.make || ''} ${vehicleData.carDetails.model || ''}`.trim() || '—';
+
+        return `
+            <div style="background:#fff; color:#0f172a; padding:20px; border-radius:8px;">
+                <div style="border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:14px;">
+                    <h2 style="margin:0; color:#0f172a;">REPORTE MAESTRO POR PLACA — ${escapeHtml(vehicleData.plate)}</h2>
+                    <p style="margin:4px 0 0 0; font-size:12px;">
+                        VIN: <strong>${escapeHtml(vehicleData.carDetails.vin || '—')}</strong> • Modelo: <strong>${escapeHtml(carText)}</strong> • Cantidad de facturas: <strong>${selectedInvoices.length}</strong>
+                    </p>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px;">
+                    <div style="border:1px solid #16a34a; border-radius:6px; padding:10px;">
+                        <strong style="color:#15803d;">PAGADAS (${paidList.length})</strong>
+                        <table style="width:100%; border-collapse:collapse; font-size:11px; margin-top:6px;">
+                            <thead><tr style="background:#f0fdf4;"><th style="border:1px solid #cbd5e1; padding:4px;">Folio</th><th style="border:1px solid #cbd5e1; padding:4px;">Fecha</th><th style="border:1px solid #cbd5e1; padding:4px;">Pago</th><th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Monto</th></tr></thead>
+                            <tbody>${paidRows}</tbody>
+                        </table>
+                    </div>
+                    <div style="border:1px solid #dc2626; border-radius:6px; padding:10px;">
+                        <strong style="color:#b91c1c;">PENDIENTES (${pendingList.length})</strong>
+                        <table style="width:100%; border-collapse:collapse; font-size:11px; margin-top:6px;">
+                            <thead><tr style="background:#fef2f2;"><th style="border:1px solid #cbd5e1; padding:4px;">Folio</th><th style="border:1px solid #cbd5e1; padding:4px;">Fecha</th><th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Total</th><th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Saldo</th></tr></thead>
+                            <tbody>${pendingRows}</tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div style="background:#f8fafc; border:1px solid #cbd5e1; padding:10px 14px; border-radius:6px; margin-bottom:18px; display:flex; justify-content:space-between; flex-wrap:wrap; font-weight:bold;">
+                    <span>Total Pagado: ${formatPrice(totalPaid)}</span>
+                    <span style="color:#b91c1c;">Saldo Pendiente: ${formatPrice(totalPendingBalance)}</span>
+                    <span>Total General: ${formatPrice(grandTotal)}</span>
+                </div>
+
+                <div style="page-break-after:always; break-after:page;"></div>
+                ${pages}
+            </div>
+        `;
+    }
+
+    window.runBatchMasterPdf = function (openGmailDraft = false) {
+        if (!activeVehicleBatchData) return;
+        const email = (document.getElementById('batch-email-input')?.value || '').trim();
+        if (email && activeVehicleBatchData.client?.id) {
+            setEmailForClient(activeVehicleBatchData.client.id, email);
+        }
+
+        const active = (activeVehicleBatchData.invoices || []).filter(inv => !isInvoiceArchived(inv));
+        const selected = selectedVehicleInvoiceIds.size > 0
+            ? active.filter(inv => selectedVehicleInvoiceIds.has(String(inv.id)))
+            : active;
+
+        const viewerArea = document.getElementById('viewer-content-area');
+        if (viewerArea) {
+            viewerArea.innerHTML = buildMasterPlatePdfHTML(activeVehicleBatchData, selected);
+            previousViewerScreen = 'vehicle-history-screen';
+            const restoreBtn = document.getElementById('viewer-restore-btn');
+            if (restoreBtn) restoreBtn.style.display = 'none';
+            showScreen('invoice-viewer');
+        }
+
+        closeBatchMasterPdfModal();
+
+        if (openGmailDraft && email) {
+            const subject = encodeURIComponent(`Facturas placa ${activeVehicleBatchData.plate} — Ultimate Auto Service`);
+            const body = encodeURIComponent(
+                `Hola,\n\nSe adjunta el reporte maestro en PDF con ${selected.length} factura(s) de la placa ${activeVehicleBatchData.plate}.\n\nUltimate Auto Service`
+            );
+            window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${subject}&body=${body}`, '_blank', 'noopener');
+        }
+
+        setTimeout(() => window.print(), 180);
+    };
+
+    window.sendBatchViaEdgeFunction = async function () {
+        if (!activeVehicleBatchData) return;
+        const email = (document.getElementById('batch-email-input')?.value || '').trim();
+        if (!email) {
+            alert('Ingresa un correo destino.');
+            return;
+        }
+        const endpoint = window.EDGE_PDF_EMAIL_URL || '';
+        if (!endpoint) {
+            alert('Aún no configuras window.EDGE_PDF_EMAIL_URL. Usa "PDF + Gmail Borrador" por ahora.');
+            return;
+        }
+        const active = (activeVehicleBatchData.invoices || []).filter(inv => !isInvoiceArchived(inv));
+        const selected = selectedVehicleInvoiceIds.size > 0
+            ? active.filter(inv => selectedVehicleInvoiceIds.has(String(inv.id)))
+            : active;
+        try {
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ to: email, plate: activeVehicleBatchData.plate, invoices: selected })
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            alert(`Enviado a ${email}.`);
+            closeBatchMasterPdfModal();
+        } catch (err) {
+            alert(`Error enviando por Edge Function: ${err.message}`);
+        }
+    };
+})();
+```[cite: 7]
