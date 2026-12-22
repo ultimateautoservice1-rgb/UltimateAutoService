@@ -1,4 +1,3 @@
-
 import { AUTH_CONFIG, DB_TABLES, STORAGE_KEYS } from '../Core/Config.js';
 import { compareAlphaAZ, escapeHtml, getFormattedUSDateTime } from '../Core/DateUtils.js';
 import { getSupabase } from '../Services/SupabaseService.js';
