@@ -2,6 +2,7 @@ import { STORAGE_KEYS } from '../Core/Config.js';
 import { compareAlphaAZ } from '../Core/DateUtils.js';
 import { getClientsCache, getNotesCache } from './SupabaseService.js';
 
+
 export function loadClients() {
     return [...getClientsCache()].sort((a, b) => compareAlphaAZ(a.name, b.name));
 }
