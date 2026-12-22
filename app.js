@@ -4607,7 +4607,6 @@ document.getElementById('login-form').addEventListener('submit', async function 
                 `Hola,\n\n` +
                 `Resumen placa ${activeVehicleBatchData.plate} (${selected.length} factura(s): ${foliosText}).\n` +
                 `Total Pagado: ${formatPrice(paidTotal)} | Saldo Pendiente: ${formatPrice(pendingTotal)}\n\n` +
-                `(Recuerda guardar este PDF Maestro desde "Guardar / Imprimir PDF" y adjuntarlo al correo.)\n\nUltimate Auto Service`
         };
 
         const viewerArea = document.getElementById('viewer-content-area');
@@ -4701,4 +4700,4 @@ document.getElementById('login-form').addEventListener('submit', async function 
         }
     });
 })();
-```[cite: 3]
+
