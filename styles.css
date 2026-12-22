@@ -1534,7 +1534,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     }
 }
 
-/* --- ESTILOS DE IMPRESIÓN (BLANCO Y NEGRO LIMPIO) --- */
+/* --- ESTILOS DE IMPRESIÓN (BLANCO Y NEGRO LIMPIO, SIN HUECOS) --- */
 @media print {
     @page {
         margin: 0.35in !important;
@@ -1547,7 +1547,8 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         color: #000 !important;
         padding: 0 !important;
         margin: 0 !important;
-        height: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
     }
 
     .no-print,
@@ -1593,11 +1594,29 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         padding: 0 !important;
         max-width: 100% !important;
         width: 100% !important;
-        height: 10.2in !important;
-        min-height: 10.2in !important;
-        display: flex !important;
-        flex-direction: column !important;
-        justify-content: space-between !important;
+        height: auto !important;
+        min-height: 0 !important;
+        display: block !important;
+    }
+
+    #invoice-viewer,
+    #viewer-content-area,
+    #viewer-content-area > div {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+        display: block !important;
+    }
+
+    .screen.active {
+        display: block !important;
+        height: auto !important;
+    }
+
+    .main-content {
+        display: block !important;
     }
 
     .compact-header {
@@ -1627,20 +1646,6 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         border-bottom: 1px solid #000 !important;
     }
 
-    .screen.active,
-    #invoice-template,
-    #viewer-content-area,
-    #viewer-content-area > div {
-        display: flex !important;
-        flex-direction: column !important;
-        flex: 1 1 auto !important;
-        height: 100% !important;
-    }
-
-    .main-content {
-        flex: 1 0 auto !important;
-    }
-
     #itemsTable tr,
     .totals-box,
     .invoice-footer-container,
@@ -1654,8 +1659,8 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     .warranty-and-signature,
     .footer-grid,
     div:has(> .warranty-section):has(> .signature-frame-container) {
-        margin-top: auto !important;
-        padding-top: 15px !important;
+        margin-top: 18px !important;
+        padding-top: 12px !important;
         display: flex !important;
         flex-direction: row !important;
         justify-content: space-between !important;
@@ -1677,4 +1682,3 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         background: transparent !important;
     }
 }
-```[cite: 8]
