@@ -1,4 +1,3 @@
-
 import { AUTH_CONFIG, DB_TABLES, STORAGE_KEYS } from '../Core/Config.js';
 import {
     getSupabase,
