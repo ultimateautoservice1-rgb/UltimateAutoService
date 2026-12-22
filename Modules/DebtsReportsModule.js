@@ -440,6 +440,12 @@ export class DebtsReportsModule {
     }
 }
 
+let sharedDeps = {};
+
+export function setDebtsReportsDeps(deps = {}) {
+    sharedDeps = { ...sharedDeps, ...deps };
+}
+
 export function openNewInvoiceFlow(mode = 'paid') {
     if (typeof window.openNewInvoiceFlow === 'function') {
         return window.openNewInvoiceFlow(mode);
@@ -453,4 +459,9 @@ export function openNewInvoiceFlow(mode = 'paid') {
     }
     document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
     if (screen) screen.classList.add('active');
+}
+
+export function renderArchiveScreen(deps = {}) {
+    const instance = new DebtsReportsModule({ ...sharedDeps, ...deps });
+    return instance.renderArchiveScreen();
 }
