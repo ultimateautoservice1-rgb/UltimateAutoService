@@ -1,4 +1,3 @@
-
 // Modules/DebtsReportsModule.js
 const MONTHS_ES = [
     'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
