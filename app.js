@@ -4606,7 +4606,8 @@ document.getElementById('login-form').addEventListener('submit', async function 
             body:
                 `Hola,\n\n` +
                 `Resumen placa ${activeVehicleBatchData.plate} (${selected.length} factura(s): ${foliosText}).\n` +
-                `Total Pagado: ${formatPrice(paidTotal)} | Saldo Pendiente: ${formatPrice(pendingTotal)}\n\n` +
+                `Total Pagado: ${formatPrice(paidTotal)} | Saldo Pendiente: ${formatPrice(pendingTotal)}\n\n` 
+                
         };
 
         const viewerArea = document.getElementById('viewer-content-area');
@@ -4700,4 +4701,3 @@ document.getElementById('login-form').addEventListener('submit', async function 
         }
     });
 })();
-
