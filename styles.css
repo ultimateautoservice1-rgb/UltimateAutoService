@@ -43,9 +43,7 @@ img.high-res-img,
     background-color: #03060c !important;
     background-image:
         linear-gradient(180deg, rgba(3, 6, 12, 0.35) 0%, rgba(3, 6, 12, 0.72) 100%),
-        url('https://raw.githubusercontent.com/ultimateautoservice1-rgb/UltimateAutoService/main/Fondo.jpg'),
-        url('../Fondo.jpg'),
-        url('../../Fondo.jpg') !important;
+        url('Fondo.jpg') !important;
     background-size: contain !important;
     background-position: center center !important;
     background-repeat: no-repeat !important;
@@ -306,6 +304,7 @@ button {
     box-shadow: 0 0 22px rgba(0, 240, 255, 0.75), inset 0 0 14px rgba(0, 240, 255, 0.25) !important;
 }
 
+/* Botones inferiores de respaldo / migración / auditoría */
 .invoice-box button[id*="export"],
 .invoice-box button[id*="import"],
 .invoice-box button[id*="migrar"],
@@ -1149,7 +1148,8 @@ button {
 
 .invoice-footer-container,
 .warranty-and-signature,
-.footer-grid {
+.footer-grid,
+div:has(> .warranty-section):has(> .signature-frame-container) {
     margin-top: auto !important;
     border-top: 1px solid #163252 !important;
     padding-top: 15px !important;
@@ -1367,7 +1367,7 @@ button {
         gap: 15px !important;
     }
 
-    .header-left,
+    .header-left, 
     .header-right {
         width: 100% !important;
         max-width: 100% !important;
@@ -1409,15 +1409,16 @@ button {
         align-items: stretch !important;
     }
 
-    #descriptionSelector,
-    #itemTotal,
+    #descriptionSelector, 
+    #itemTotal, 
     #addItemForm button {
         width: 100% !important;
     }
 
     .invoice-footer-container,
     .warranty-and-signature,
-    .footer-grid {
+    .footer-grid,
+    div:has(> .warranty-section):has(> .signature-frame-container) {
         flex-direction: column !important;
         align-items: stretch !important;
         margin-top: 25px !important;
@@ -1458,14 +1459,14 @@ button {
         height: 100% !important;
     }
 
-    .no-print,
+    .no-print, 
     #payment-status-banner,
-    #login-overlay,
-    .back-button,
-    #controls,
-    #invoice-viewer-controls,
-    #addItemContainer,
-    #addInspectionContainer,
+    #login-overlay, 
+    .back-button, 
+    #controls, 
+    #invoice-viewer-controls, 
+    #addItemContainer, 
+    #addInspectionContainer, 
     .delete-btn,
     .inline-price-input {
         display: none !important;
@@ -1557,7 +1558,8 @@ button {
 
     .invoice-footer-container,
     .warranty-and-signature,
-    .footer-grid {
+    .footer-grid,
+    div:has(> .warranty-section):has(> .signature-frame-container) {
         margin-top: auto !important;
         padding-top: 15px !important;
         display: flex !important;
