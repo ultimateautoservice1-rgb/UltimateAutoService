@@ -78,6 +78,9 @@
             <button type="button" class="menu-button" style="background-color:#fd7e14;" onclick="showScreen('debts-screen')">
                 💳 Deudas por Cobrar
             </button>
+            <button type="button" class="menu-button" style="background-color:#15803d;" onclick="showScreen('profits-screen')">
+                💰 Ganancias Recibidas
+            </button>
             <button type="button" class="menu-button" style="background-color:#0d6efd;" onclick="showScreen('monthly-summary-screen')">
                 📅 Trabajos por Mes
             </button>
@@ -110,6 +113,14 @@
             </button>
             <input type="file" id="import-json-file" accept=".json,application/json" style="display:none;" onchange="handleImportBackupFile(event)">
         </div>
+    </div>
+
+    <!-- PANTALLA DE GANANCIAS RECIBIDAS -->
+    <div id="profits-screen" class="screen">
+        <button type="button" class="back-button" onclick="showScreen('main-menu')">← Back to Menu</button>
+        <h2>💰 Ganancias Recibidas</h2>
+        <div id="profits-global-summary" class="debt-summary-banner" style="border-color:#22c55e !important; background:rgba(21,128,61,0.2) !important; color:#bbf7d0 !important;"></div>
+        <div id="profits-list-container"></div>
     </div>
 
     <!-- PANTALLA DE USUARIOS (CLIENTES, USUARIO Y CONTRASEÑA) -->
