@@ -4627,41 +4627,74 @@ document.getElementById('login-form').addEventListener('submit', async function 
     };
 
     function syncBatchToolbarFromDom() {
-    const toolbar = document.getElementById('vh-batch-toolbar');
-    const counter = document.getElementById('vh-selection-counter');
-    const boxes = Array.from(document.querySelectorAll('.vh-inv-checkbox[data-inv-id]'));
-    const checkedCount = boxes.filter(cb => cb.checked).length;
+        const toolbar = document.getElementById('vh-batch-toolbar');
+        const counter = document.getElementById('vh-selection-counter');
+        const boxes = Array.from(document.querySelectorAll('.vh-inv-checkbox[data-inv-id]'));
+        const checkedCount = boxes.filter(cb => cb.checked).length;
 
-    if (counter) counter.textContent = `${checkedCount} seleccionadas`; if (toolbar) toolbar.style.display = checkedCount > 0 ? 'flex' : 'none'; }  window.toggleSelectAllVehicleInvoices = function (checked) { document.querySelectorAll('.vh-inv-checkbox[data-inv-id]').forEach(cb => { cb.checked = checked; }); syncBatchToolbarFromDom(); };  window.clearVehicleInvoiceSelection = function () { const selectAll = document.getElementById('vh-select-all-checkbox'); if (selectAll) selectAll.checked = false; window.toggleSelectAllVehicleInvoices(false); };  window.openBatchPdfEmailModal = function (mode) { const selectedIds = Array.from(document.querySelectorAll('.vh-inv-checkbox[data-inv-id]:checked')) .map(cb => cb.getAttribute('data-inv-id')); if (!selectedIds.length) { alert('Selecciona al menos una factura.'); return; } window.__batchMode = mode; window.__batchSelectedIds = selectedIds;  const modal = document.getElementById('batch-pdf-email-modal'); const title = document.getElementById('batch-modal-title'); const summary = document.getElementById('batch-modal-summary'); const emailWrap = document.getElementById('batch-email-field-wrap'); const confirmBtn = document.getElementById('batch-modal-confirm-btn');  if (title) title.textContent = mode === 'email' ? '✉️ Enviar Facturas por Correo' : '📄 PDF Maestro de Facturas'; if (summary) summary.textContent = `${selectedIds.length} factura(s) seleccionada(s).`;
-    if (emailWrap) emailWrap.style.display = mode === 'email' ? 'block' : 'none';
-    if (confirmBtn) confirmBtn.textContent = mode === 'email' ? 'Enviar' : 'Generar PDF';
-    if (modal) modal.style.display = 'flex';
-};
+        if (counter) counter.textContent = `${checkedCount} seleccionadas`;
+        if (toolbar) toolbar.style.display = checkedCount > 0 ? 'flex' : 'none';
+    }
 
-window.closeBatchPdfEmailModal = function () {
-    const modal = document.getElementById('batch-pdf-email-modal');
-    if (modal) modal.style.display = 'none';
-};
+    window.toggleSelectAllVehicleInvoices = function (checked) {
+        document.querySelectorAll('.vh-inv-checkbox[data-inv-id]').forEach(cb => {
+            cb.checked = checked;
+        });
+        syncBatchToolbarFromDom();
+    };
 
-window.confirmBatchAction = function () {
-    const mode = window.__batchMode || 'print';
-    window.closeBatchPdfEmailModal();
-    if (mode === 'print') {
-        window.print();
-    } else {
-        const email = (document.getElementById('batch-recipient-email')?.value || '').trim();
-        if (!email) {
-            alert('Escribe un correo destinatario.');
+    window.clearVehicleInvoiceSelection = function () {
+        const selectAll = document.getElementById('vh-select-all-checkbox');
+        if (selectAll) selectAll.checked = false;
+        window.toggleSelectAllVehicleInvoices(false);
+    };
+
+    window.openBatchPdfEmailModal = function (mode) {
+        const selectedIds = Array.from(document.querySelectorAll('.vh-inv-checkbox[data-inv-id]:checked'))
+            .map(cb => cb.getAttribute('data-inv-id'));
+        if (!selectedIds.length) {
+            alert('Selecciona al menos una factura.');
             return;
         }
-        alert(`Listo para enviar ${(window.__batchSelectedIds \vert{}\vert{} []).length} factura(s) a${email}.`);
-    }
-};
+        window.__batchMode = mode;
+        window.__batchSelectedIds = selectedIds;
 
-document.addEventListener('change', (e) => {
-    if (e.target && e.target.matches('.vh-inv-checkbox[data-inv-id]')) {
-        syncBatchToolbarFromDom();
-    }
-});
+        const modal = document.getElementById('batch-pdf-email-modal');
+        const title = document.getElementById('batch-modal-title');
+        const summary = document.getElementById('batch-modal-summary');
+        const emailWrap = document.getElementById('batch-email-field-wrap');
+        const confirmBtn = document.getElementById('batch-modal-confirm-btn');
+
+        if (title) title.textContent = mode === 'email' ? '✉️ Enviar Facturas por Correo' : '📄 PDF Maestro de Facturas';
+        if (summary) summary.textContent = `${selectedIds.length} factura(s) seleccionada(s).`;
+        if (emailWrap) emailWrap.style.display = mode === 'email' ? 'block' : 'none';
+        if (confirmBtn) confirmBtn.textContent = mode === 'email' ? 'Enviar' : 'Generar PDF';
+        if (modal) modal.style.display = 'flex';
+    };
+
+    window.closeBatchPdfEmailModal = function () {
+        const modal = document.getElementById('batch-pdf-email-modal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.confirmBatchAction = function () {
+        const mode = window.__batchMode || 'print';
+        window.closeBatchPdfEmailModal();
+        if (mode === 'print') {
+            window.print();
+        } else {
+            const email = (document.getElementById('batch-recipient-email')?.value || '').trim();
+            if (!email) {
+                alert('Escribe un correo destinatario.');
+                return;
+            }
+            alert(`Listo para enviar ${(window.__batchSelectedIds || []).length} factura(s) a ${email}.`);
+        }
+    };
+
+    document.addEventListener('change', (e) => {
+        if (e.target && e.target.matches('.vh-inv-checkbox[data-inv-id]')) {
+            syncBatchToolbarFromDom();
+        }
+    });
 })();
-
