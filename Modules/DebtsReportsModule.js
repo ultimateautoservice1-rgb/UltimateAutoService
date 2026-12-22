@@ -465,3 +465,51 @@ export function renderArchiveScreen(deps = {}) {
     const instance = new DebtsReportsModule({ ...sharedDeps, ...deps });
     return instance.renderArchiveScreen();
 }
+
+export function renderClientList(containerEl, mode = false) {
+    if (typeof window.renderClientList === 'function') {
+        return window.renderClientList(containerEl, mode);
+    }
+    if (!containerEl) return;
+    const clients = (typeof sharedDeps.getClients === 'function' ? sharedDeps.getClients() : []) || [];
+    const sorted = [...clients].sort((a, b) =>
+        String(a?.name || a?.customerName || '').localeCompare(String(b?.name || b?.customerName || ''))
+    );
+
+    if (!sorted.length) {
+        containerEl.innerHTML = '<p style="opacity:0.75;">No hay clientes registrados.</p>';
+        return;
+    }
+
+    containerEl.innerHTML = sorted.map(client => {
+        const name = escapeHtml(client?.name || client?.customerName || 'Cliente');
+        return `<div class="panel" style="margin-bottom:8px;"><strong>${name}</strong></div>`;
+    }).join('');
+}
+
+export function renderGlobalMonthlySummary(deps = {}) {
+    const instance = new DebtsReportsModule({ ...sharedDeps, ...deps });
+    return instance.renderGlobalMonthlySummary();
+}
+
+export function resetDebtsNavigationState() {
+    if (typeof window.resetDebtsNavigationState === 'function') {
+        return window.resetDebtsNavigationState();
+    }
+    const containerEl = document.getElementById('debts-list-container');
+    if (containerEl) containerEl.scrollTop = 0;
+}
+
+export function resetGlobalMonthlyNavigationState() {
+    if (typeof window.resetGlobalMonthlyNavigationState === 'function') {
+        return window.resetGlobalMonthlyNavigationState();
+    }
+    const containerEl = document.getElementById('global-monthly-list');
+    if (containerEl) containerEl.scrollTop = 0;
+}
+
+export function updateSearchUI() {
+    if (typeof window.updateSearchUI === 'function') {
+        return window.updateSearchUI();
+    }
+}
