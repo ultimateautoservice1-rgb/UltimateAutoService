@@ -30,7 +30,14 @@ class UltimateAutoApp {
     }
 
     getConfig() {
-        return window.APP_CONFIG || window.Config || {};
+        const cfg = window.APP_CONFIG || window.Config || window.config || {};
+        const fallbackUser = typeof CORRECT_USER !== 'undefined' ? CORRECT_USER : 'Olmanguerra0628';
+        const fallbackPass = typeof CORRECT_PASS !== 'undefined' ? CORRECT_PASS : 'Olman132';
+
+        return {
+            user: cfg.CORRECT_USER ?? window.CORRECT_USER ?? fallbackUser,
+            pass: cfg.CORRECT_PASS ?? window.CORRECT_PASS ?? fallbackPass
+        };
     }
 
     // --- NAVEGACIÓN ENTRE PANTALLAS ---
@@ -91,13 +98,11 @@ class UltimateAutoApp {
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
 
-            const userInput = document.getElementById('username')?.value || '';
-            const passInput = document.getElementById('password')?.value || '';
+            const userInput = (document.getElementById('username')?.value || '').trim();
+            const passInput = (document.getElementById('password')?.value || '').trim();
             const msgEl = document.getElementById('login-message');
 
-            const cfg = this.getConfig();
-            const expectedUser = cfg.CORRECT_USER ?? window.CORRECT_USER;
-            const expectedPass = cfg.CORRECT_PASS ?? window.CORRECT_PASS;
+            const { user: expectedUser, pass: expectedPass } = this.getConfig();
 
             if (userInput === expectedUser && passInput === expectedPass) {
                 const supabaseSvc = this.getSupabaseService();
