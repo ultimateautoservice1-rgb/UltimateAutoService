@@ -5,12 +5,18 @@ import { compareAlphaAZ } from '../Core/DateUtils.js';
 let cachedClients = [];
 let cachedNotes = [];
 
+function syncWindowCaches() {
+    window.clientsCache = cachedClients;
+    window.notesCache = cachedNotes;
+}
+
 export function getClientsCache() {
     return cachedClients;
 }
 
 export function setClientsCache(list) {
     cachedClients = Array.isArray(list) ? list : [];
+    syncWindowCaches();
 }
 
 export function getNotesCache() {
@@ -19,6 +25,7 @@ export function getNotesCache() {
 
 export function setNotesCache(list) {
     cachedNotes = Array.isArray(list) ? list : [];
+    syncWindowCaches();
 }
 
 export function getSupabase() {
@@ -106,6 +113,7 @@ export async function refreshClientsCache() {
                 invoices: Array.isArray(client.invoices) ? client.invoices : []
             }))
             .sort((a, b) => compareAlphaAZ(a.name, b.name));
+        syncWindowCaches();
         syncMaxInvoiceCounter();
         return cachedClients;
     }
@@ -124,6 +132,7 @@ export async function refreshClientsCache() {
                 invoices: Array.isArray(client.invoices) ? client.invoices : []
             }))
             .sort((a, b) => compareAlphaAZ(a.name, b.name));
+        syncWindowCaches();
         syncMaxInvoiceCounter();
         return cachedClients;
     }
@@ -136,6 +145,7 @@ export async function refreshClientsCache() {
         }))
         .sort((a, b) => compareAlphaAZ(a.name, b.name));
 
+    syncWindowCaches();
     writeLocalClientsCache(cachedClients);
     syncMaxInvoiceCounter();
     return cachedClients;
@@ -154,6 +164,7 @@ export async function refreshNotesCache() {
     const db = getSupabase();
     if (!db) {
         cachedNotes = localNotes.filter(n => Number(n.id) !== AUTH_CONFIG.PERSONAL_ID);
+        syncWindowCaches();
         return cachedNotes;
     }
 
@@ -165,6 +176,7 @@ export async function refreshNotesCache() {
     if (error) {
         console.warn('No se pudo leer notas desde Supabase (usando caché local):', error.message);
         cachedNotes = localNotes.filter(n => Number(n.id) !== AUTH_CONFIG.PERSONAL_ID);
+        syncWindowCaches();
         return cachedNotes;
     }
 
@@ -179,8 +191,10 @@ export async function refreshNotesCache() {
         }));
 
     cachedNotes = dbNotes;
+    syncWindowCaches();
     localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(cachedNotes));
     return cachedNotes;
 }
 
+syncWindowCaches();
 window.guardarReciboEnSupabase = guardarReciboEnSupabase;
