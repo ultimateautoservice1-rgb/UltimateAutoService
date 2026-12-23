@@ -4,7 +4,7 @@
    - Flujo 2: Contabilidad Mensual con calendario, clasificación GASTO/COSTO
              y FIJO/VARIABLE, edición/eliminación y control de pagos
    - Flujo 3: Historial Interno Taller (Perfil cliente -> Carros -> Facturas)
-   - Ganancias en modal limpio al abrir/marcar recibo + adjuntos visibles
+   - Ganancias dentro del visor al abrir el recibo + adjuntos visibles
    ============================================================================ */
 
 (function () {
@@ -322,6 +322,24 @@
             target.style.display = 'block';
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function revealViewerContainer() {
+        const viewerArea = document.getElementById('viewer-content-area');
+        if (!viewerArea) return null;
+        const screenEl = viewerArea.closest('.screen');
+        document.querySelectorAll('.screen').forEach(s => {
+            if (s !== screenEl) {
+                s.classList.remove('active');
+                s.style.display = 'none';
+            }
+        });
+        if (screenEl) {
+            screenEl.classList.add('active');
+            screenEl.style.display = 'block';
+        }
+        viewerArea.style.display = 'block';
+        return screenEl;
     }
 
     window.app2BackToMenu = function () {
@@ -707,7 +725,7 @@
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🔐 Historial Interno Taller (Control de Ganancias)</h2>
                 <div class="a2-section-guide">
-                    Busca un cliente, toca su botón para ver sus placas, y abre el recibo para ver los comprobantes y registrar la ganancia.
+                    Busca un cliente, toca su botón para ver sus placas y abre el recibo para registrar la ganancia ahí mismo.
                 </div>
                 <div id="a2-hist-profit-summary" class="a2-kpi-grid"></div>
                 <div id="a2-hist-month-tabs" class="a2-month-tabs"></div>
@@ -761,7 +779,7 @@
         return comp?.archivo_url || '';
     }
 
-    /* --- MODAL DE GANANCIAS (ESTILO FICHA LIMPIA, SIN ALTERAR EL RECIBO) --- */
+    /* --- MODAL DE GANANCIAS (DENTRO DEL RECIBO) --- */
     window.app2AbrirModalGanancia = function (clientId, invoiceId, totalLabel) {
         injectApp2Styles();
         const markKey = `${clientId}_${invoiceId}`;
@@ -817,10 +835,40 @@
         saveProfitMarks(marks);
         window.app2CerrarModalGanancia();
 
+        const viewerArea = document.getElementById('viewer-content-area');
+        if (viewerArea && viewerArea.offsetParent !== null && window.currentlyViewedInvoice) {
+            renderViewerProfitBar(viewerArea, window.currentlyViewedInvoice);
+        }
         if (document.getElementById('app2-historial-screen')?.style.display !== 'none') {
             window.app2CargarHistorial();
         }
     };
+
+    function renderViewerProfitBar(viewerArea, invoice) {
+        const clientId = window.currentClient?.id || app2ActiveInvoiceCtx?.clientId || 'sin_cliente';
+        const markKey = `${clientId}_${invoice.id}`;
+        const marks = getProfitMarks();
+        const savedProfit = marks[markKey] !== undefined ? Number(marks[markKey]) : null;
+
+        const barId = 'a2-viewer-profit-bar';
+        let bar = viewerArea.querySelector('#' + barId);
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = barId;
+            bar.className = 'no-print';
+            bar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#081224; border:1px solid #22c55e; border-radius:8px; padding:10px 14px; margin-bottom:12px; color:#e0f2fe;';
+            viewerArea.insertBefore(bar, viewerArea.firstChild);
+        }
+        bar.innerHTML = `
+            <div style="font-size:13px;">
+                💰 <strong>Ganancia del recibo:</strong>
+                ${savedProfit !== null ? `<span style="color:#4ade80; font-weight:bold; margin-left:6px;">${money(savedProfit)}</span>` : '<span style="color:#94a3b8; margin-left:6px;">Sin marcar</span>'}
+            </div>
+            <button type="button" class="btn-pay-action" onclick="window.app2AbrirModalGanancia('${esc(clientId)}', '${esc(invoice.id)}', '${esc(invoice.totalDue || '$0.00')}')">
+                ${savedProfit !== null ? 'Editar Ganancia' : 'Marcar Ganancia'}
+            </button>
+        `;
+    }
 
     function bindViewerAttachmentsHook() {
         if (window.__app2ViewerHookBound) return;
@@ -832,6 +880,7 @@
         window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen') {
             origView.apply(this, arguments);
             injectApp2Styles();
+            revealViewerContainer();
 
             const backBtn = document.getElementById('viewer-back-btn');
             if (backBtn) {
@@ -840,6 +889,7 @@
                 backBtn.onclick = function () {
                     if (backScreen && backScreen.startsWith('app2-')) {
                         showApp2Screen(backScreen);
+                        if (backScreen === 'app2-historial-screen') window.app2CargarHistorial();
                     } else if (typeof window.goBackFromViewer === 'function') {
                         window.goBackFromViewer();
                     } else {
@@ -851,29 +901,7 @@
             const viewerArea = document.getElementById('viewer-content-area');
             if (!viewerArea || !invoice) return;
 
-            const clientId = window.currentClient?.id || 'sin_cliente';
-            const markKey = `${clientId}_${invoice.id}`;
-            const marks = getProfitMarks();
-            const savedProfit = marks[markKey] !== undefined ? Number(marks[markKey]) : null;
-
-            const barId = 'a2-viewer-profit-bar';
-            let bar = viewerArea.querySelector('#' + barId);
-            if (!bar) {
-                bar = document.createElement('div');
-                bar.id = barId;
-                bar.className = 'no-print';
-                bar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#081224; border:1px solid #22c55e; border-radius:8px; padding:10px 14px; margin-bottom:12px; color:#e0f2fe;';
-                viewerArea.insertBefore(bar, viewerArea.firstChild);
-            }
-            bar.innerHTML = `
-                <div style="font-size:13px;">
-                    💰 <strong>Ganancia del recibo:</strong>
-                    ${savedProfit !== null ? `<span style="color:#4ade80; font-weight:bold; margin-left:6px;">${money(savedProfit)}</span>` : '<span style="color:#94a3b8; margin-left:6px;">Sin marcar</span>'}
-                </div>
-                <button type="button" class="btn-pay-action" onclick="window.app2AbrirModalGanancia('${esc(clientId)}', '${esc(invoice.id)}', '${esc(invoice.totalDue || '$0.00')}')">
-                    ${savedProfit !== null ? 'Editar Ganancia' : 'Marcar Ganancia'}
-                </button>
-            `;
+            renderViewerProfitBar(viewerArea, invoice);
 
             const boxId = 'app2-invoice-attachments-box';
             let box = viewerArea.querySelector('#' + boxId);
@@ -1760,7 +1788,10 @@
         window.currentlyViewedInvoice = inv;
         app2ActiveInvoiceCtx = { clientId: client.id, invoiceId: inv.id, markKey: `${client.id}_${inv.id}` };
         hideAllApp2Screens();
-        if (typeof window.viewSavedInvoice === 'function') window.viewSavedInvoice(inv, 'app2-historial-screen');
+        if (typeof window.viewSavedInvoice === 'function') {
+            window.viewSavedInvoice(inv, 'app2-historial-screen');
+            revealViewerContainer();
+        }
     };
 
     window.app2EditarFacturaDesdeHistorial = function (clientId, invoiceId) {
@@ -1893,7 +1924,6 @@
                                                     </div>
                                                     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                                                         <strong>Total: ${money(r.total)}</strong>
-                                                        <button type="button" class="a2-btn-sm" style="background:#16a34a; color:#fff;" onclick="window.app2AbrirModalGanancia(${r.client.id}, ${r.inv.id}, '${esc(money(r.total))}')">Ganancia</button>
                                                         <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2VerFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">Ver recibo</button>
                                                         <button type="button" class="a2-btn-sm" style="background:#f59e0b; color:#000;" onclick="window.app2EditarFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">Editar Factura</button>
                                                     </div>
