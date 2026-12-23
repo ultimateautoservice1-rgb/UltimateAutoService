@@ -1,11 +1,12 @@
 /* ============================================================================
-   ULTIMATE AUTO SERVICE — app2.js (Actualizado)
-   - Fix navegación Back to Menu (sin sobreponerse con main-menu)
+   ULTIMATE AUTO SERVICE — app2.js (v3 Completo)
+   - Fix navegación Back to Menu (limpia inline display y libera dashboard)
    - Historial Interno Taller ordenado por botones de mes
    - Diagnóstico y Piezas: cliente escribible/seleccionable, botones de placas
      con auto-llenado de VIN/vehículo y botón directo de cámara para teléfono
-   - Contabilidad Mensual en 2 columnas (Izquierda: registrar | Derecha: resumen
-     y movimientos con Editar / Eliminar / Marcar pagado + limpieza total)
+   - Contabilidad Mensual: marco azul con 2 hojas separadas + calendario de
+     meses + Editar / Eliminar / Marcar pagado + limpieza total
+   - Tabla pequeña de historial de pagos realizados (trabajador/concepto, fecha)
    - Clasificador corregido ("trabajador" -> Sueldos y salarios)
    ============================================================================ */
 
@@ -14,6 +15,7 @@
 
     const STORAGE_BUCKET = 'comprobantes-piezas';
     const PROFIT_MARKS_KEY = 'ultimateAutoApp2ProfitMarks';
+    const PAID_LOG_KEY = 'ultimateAutoApp2PaidLog';
 
     const TABLES = {
         clientes: 'clientes',
@@ -28,6 +30,11 @@
     const MONTH_NAMES_ES = [
         'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
         'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+    ];
+
+    const MONTH_SHORT_ES = [
+        'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+        'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'
     ];
 
     const EXPENSE_CATEGORIES = [
@@ -130,6 +137,14 @@
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
+    function shiftMonthKey(monthKey, deltaMonths) {
+        const parts = String(monthKey || getCurrentMonthKey()).split('-');
+        const y = parseInt(parts[0], 10) || new Date().getFullYear();
+        const m = (parseInt(parts[1], 10) || 1) - 1 + deltaMonths;
+        const d = new Date(y, m, 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+
     function extractMonthKey(dateStr) {
         const ref = String(dateStr || '');
         if (!ref) return 'SIN-FECHA';
@@ -152,7 +167,31 @@
         return `${MONTH_NAMES_ES[idx] || parts[1]} ${year}`;
     }
 
-    /* Fix de navegación: oculta TODAS las pantallas incluyendo las de app2 */
+    function formatMonthShort(key) {
+        const [y, m] = String(key || '').split('-');
+        const idx = (parseInt(m, 10) || 1) - 1;
+        return `${MONTH_SHORT_ES[idx] || m} ${String(y || '').slice(-2)}`;
+    }
+
+    function getPaidLog() {
+        try {
+            const raw = localStorage.getItem(PAID_LOG_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function recordPaidLog(entry) {
+        const log = getPaidLog();
+        log.unshift(entry);
+        try {
+            localStorage.setItem(PAID_LOG_KEY, JSON.stringify(log.slice(0, 300)));
+        } catch (e) {}
+    }
+
+    /* Fix de navegación: oculta pantallas de app2 y limpia inline display para no bloquear el dashboard */
     function hideAllApp2Screens() {
         ['app2-piezas-screen', 'app2-contabilidad-screen', 'app2-historial-screen'].forEach(id => {
             const el = document.getElementById(id);
@@ -178,18 +217,16 @@
 
     window.app2BackToMenu = function () {
         hideAllApp2Screens();
+        document.querySelectorAll('.screen').forEach(s => {
+            s.classList.remove('active');
+            s.style.display = '';
+        });
         if (typeof window.showScreen === 'function') {
             window.showScreen('main-menu');
+        } else {
+            const menu = document.getElementById('main-menu');
+            if (menu) menu.classList.add('active');
         }
-        document.querySelectorAll('.screen').forEach(s => {
-            if (s.id === 'main-menu') {
-                s.classList.add('active');
-                s.style.display = 'block';
-            } else {
-                s.classList.remove('active');
-                s.style.display = 'none';
-            }
-        });
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -254,6 +291,45 @@
                 margin-bottom: 14px;
                 box-shadow: 0 0 14px rgba(0, 195, 255, 0.16);
             }
+            /* Marco azul único con 2 hojas separadas como cuaderno abierto */
+            .a2-book-frame {
+                background: #061021;
+                border: 2px solid #00d4ff;
+                border-radius: 14px;
+                padding: 14px;
+                box-shadow: 0 0 22px rgba(0, 212, 255, 0.22);
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+                gap: 0;
+                position: relative;
+                overflow: hidden;
+            }
+            .a2-book-sheet {
+                background: #081429;
+                padding: 16px;
+                border-radius: 10px;
+            }
+            .a2-book-sheet + .a2-book-sheet {
+                border-left: 3px dashed rgba(56, 189, 248, 0.45);
+            }
+            @media (max-width: 760px) {
+                .a2-book-sheet + .a2-book-sheet {
+                    border-left: none;
+                    border-top: 3px dashed rgba(56, 189, 248, 0.45);
+                    margin-top: 12px;
+                }
+            }
+            .a2-cal-bar {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 8px;
+                background: #040811;
+                border: 1px solid #1e3a5f;
+                border-radius: 10px;
+                padding: 10px 12px;
+                margin-bottom: 12px;
+            }
             .a2-section-guide {
                 background: rgba(2, 132, 199, 0.14);
                 border-left: 4px solid #00e5ff;
@@ -265,14 +341,8 @@
             }
             .a2-grid-2 {
                 display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
                 gap: 10px;
-            }
-            .a2-split-layout {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-                gap: 16px;
-                align-items: start;
             }
             .a2-kpi-grid {
                 display: grid;
@@ -320,16 +390,16 @@
             .a2-month-tabs {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 8px;
-                margin-bottom: 12px;
+                gap: 6px;
+                margin-bottom: 10px;
             }
             .a2-month-btn {
                 background: #040811;
                 color: #bae6fd;
                 border: 1px solid #1e3a5f;
                 border-radius: 8px;
-                padding: 7px 12px;
-                font-size: 12px;
+                padding: 6px 10px;
+                font-size: 11px;
                 font-weight: bold;
                 cursor: pointer;
                 transition: all 0.2s;
@@ -362,11 +432,11 @@
                 width: 100%;
                 border-collapse: collapse;
                 font-size: 12px;
-                margin-top: 8px;
+                margin-top: 6px;
             }
             .a2-table th, .a2-table td {
                 border: 1px solid #163252;
-                padding: 7px 9px;
+                padding: 6px 8px;
                 text-align: left;
             }
             .a2-table th {
@@ -492,7 +562,7 @@
             appContainer.appendChild(sec);
         }
 
-        // Pantalla 2: Contabilidad Mensual en 2 columnas (Izquierda marcar | Derecha marcados)
+        // Pantalla 2: Contabilidad Mensual (Calendario + Marco azul con 2 hojas separadas)
         if (!document.getElementById('app2-contabilidad-screen')) {
             const sec = document.createElement('div');
             sec.id = 'app2-contabilidad-screen';
@@ -503,68 +573,66 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
                     <h2 style="margin:0;">📊 Contabilidad Mensual y Hoja de Meta</h2>
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <label for="a2-conta-mes" style="font-size:12px; color:#94a3b8;">Mes:</label>
-                        <input type="month" id="a2-conta-mes" class="cal-input" value="${getCurrentMonthKey()}" onchange="window.app2CargarContabilidad()">
                         <label for="a2-meta-ganancia" style="font-size:12px; color:#94a3b8;">Meta ganancia ($):</label>
                         <input type="number" id="a2-meta-ganancia" class="cal-input" style="width:120px;" step="50" value="3000" onchange="window.app2CargarContabilidad()">
                     </div>
                 </div>
 
+                <!-- Calendario de meses -->
+                <div class="a2-cal-bar">
+                    <button type="button" class="a2-month-btn" onclick="window.app2StepMonth(-1)">◀ Mes anterior</button>
+                    <input type="month" id="a2-conta-mes" class="cal-input" value="${getCurrentMonthKey()}" onchange="window.app2CargarContabilidad()">
+                    <button type="button" class="a2-month-btn" onclick="window.app2StepMonth(1)">Mes siguiente ▶</button>
+                    <div id="a2-conta-quick-months" class="a2-month-tabs" style="margin:0;"></div>
+                </div>
+
                 <div id="a2-conta-kpis" class="a2-kpi-grid"></div>
 
-                <div class="a2-split-layout">
-                    <!-- IZQUIERDA: Para marcar gastos -->
-                    <div>
-                        <div class="a2-panel">
-                            <h3 style="margin-bottom:8px; font-size:14px; color:#38bdf8;">🧭 No sé en qué apartado meterlo</h3>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <input type="text" id="a2-helper-input" class="cal-input" style="flex:1; min-width:190px;" placeholder="Ej. pago trabajador, renta, filtros, basura...">
-                                <button type="button" onclick="window.app2AplicarClasificador()" style="background:#0284c7; color:#fff; border:1px solid #38bdf8; padding:8px 14px; border-radius:6px; font-weight:bold;">
-                                    Detectar
-                                </button>
-                            </div>
-                            <div id="a2-helper-result" class="a2-section-guide" style="margin-top:8px; margin-bottom:0;">
-                                Escribe qué pagaste para detectar si es <strong>GASTO o COSTO</strong> y <strong>FIJO o VARIABLE</strong>.
-                            </div>
+                <!-- Marco azul con 2 hojas separadas -->
+                <div class="a2-book-frame">
+                    <!-- HOJA 1 (IZQUIERDA): Clasificador + Registro -->
+                    <div class="a2-book-sheet">
+                        <h3 id="a2-form-mov-title" style="margin:0 0 8px 0; font-size:14px; color:#38bdf8;">📖 Hoja 1 — Registro y Clasificador</h3>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                            <input type="text" id="a2-helper-input" class="cal-input" style="flex:1; min-width:170px;" placeholder="Ej. pago trabajador, renta, filtros...">
+                            <button type="button" onclick="window.app2AplicarClasificador()" style="background:#0284c7; color:#fff; border:1px solid #38bdf8; padding:8px 12px; border-radius:6px; font-weight:bold;">
+                                Detectar
+                            </button>
                         </div>
-
-                        <div class="a2-panel">
-                            <h3 id="a2-form-mov-title" style="margin-bottom:8px; font-size:14px; color:#38bdf8;">+ Registro diario de gastos del taller</h3>
-                            <div id="a2-categoria-guide" class="a2-section-guide"></div>
-                            <div class="a2-grid-2" style="margin-bottom:8px;">
-                                <input type="date" id="a2-mov-fecha" class="cal-input" value="${getTodayDate()}">
-                                <select id="a2-mov-categoria" class="cal-input" onchange="window.app2ActualizarGuiaCategoria()"></select>
-                                <input type="text" id="a2-mov-proveedor" class="cal-input" placeholder="Proveedor / tienda (opcional)">
-                                <input type="number" id="a2-mov-monto" class="cal-input" step="0.01" placeholder="Dinero que se da / monto ($)">
-                                <select id="a2-mov-estado" class="cal-input">
-                                    <option value="pagado">Pagado</option>
-                                    <option value="credito_pendiente">Crédito / Pendiente</option>
-                                    <option value="parcial">Pago parcial</option>
-                                </select>
-                                <input type="text" id="a2-mov-concepto" class="cal-input" placeholder="Descripción: ¿para qué es el gasto?">
-                            </div>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button type="button" id="a2-btn-guardar-mov" onclick="window.app2GuardarMovimiento()" style="background:#059669; color:#fff; border:1px solid #34d399; padding:9px 16px; border-radius:6px; font-weight:bold;">
-                                    + Sumar al día / mes
-                                </button>
-                                <button type="button" id="a2-btn-cancelar-edit" onclick="window.app2LimpiarFormContabilidad()" style="display:none; background:#475569; color:#fff; border:1px solid #94a3b8; padding:9px 14px; border-radius:6px; font-weight:bold;">
-                                    Cancelar edición
-                                </button>
-                            </div>
+                        <div id="a2-helper-result" class="a2-section-guide">
+                            Escribe qué pagaste para detectar <strong>GASTO o COSTO</strong> y <strong>FIJO o VARIABLE</strong>.
+                        </div>
+                        <div id="a2-categoria-guide" class="a2-section-guide"></div>
+                        <div class="a2-grid-2" style="margin-bottom:8px;">
+                            <input type="date" id="a2-mov-fecha" class="cal-input" value="${getTodayDate()}">
+                            <select id="a2-mov-categoria" class="cal-input" onchange="window.app2ActualizarGuiaCategoria()"></select>
+                            <input type="text" id="a2-mov-proveedor" class="cal-input" placeholder="Proveedor / tienda (opcional)">
+                            <input type="number" id="a2-mov-monto" class="cal-input" step="0.01" placeholder="Dinero que se da / monto ($)">
+                            <select id="a2-mov-estado" class="cal-input">
+                                <option value="pagado">Pagado</option>
+                                <option value="credito_pendiente">Crédito / Pendiente</option>
+                                <option value="parcial">Pago parcial</option>
+                            </select>
+                            <input type="text" id="a2-mov-concepto" class="cal-input" placeholder="Descripción: ¿para qué es el gasto?">
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" id="a2-btn-guardar-mov" onclick="window.app2GuardarMovimiento()" style="background:#059669; color:#fff; border:1px solid #34d399; padding:9px 16px; border-radius:6px; font-weight:bold;">
+                                + Sumar al día / mes
+                            </button>
+                            <button type="button" id="a2-btn-cancelar-edit" onclick="window.app2LimpiarFormContabilidad()" style="display:none; background:#475569; color:#fff; border:1px solid #94a3b8; padding:9px 14px; border-radius:6px; font-weight:bold;">
+                                Cancelar edición
+                            </button>
                         </div>
                     </div>
 
-                    <!-- DERECHA: Gastos ya marcados -->
-                    <div>
-                        <div class="a2-panel">
-                            <h3 style="margin-bottom:8px; font-size:14px; color:#38bdf8;">📋 Hoja de inventario y control mensual</h3>
-                            <div id="a2-inventario-resumen"></div>
-                        </div>
-
-                        <div class="a2-panel">
-                            <h3 style="font-size:14px; margin-bottom:8px; color:#38bdf8;">Movimientos registrados del mes</h3>
-                            <div id="a2-movimientos-list"></div>
-                        </div>
+                    <!-- HOJA 2 (DERECHA): Resumen + Movimientos + Tabla de Pagos -->
+                    <div class="a2-book-sheet">
+                        <h3 style="margin:0 0 8px 0; font-size:14px; color:#38bdf8;">📘 Hoja 2 — Control y Movimientos</h3>
+                        <div id="a2-inventario-resumen" style="margin-bottom:12px;"></div>
+                        <h4 style="margin:0 0 6px 0; font-size:13px; color:#e0f2fe;">Movimientos registrados del mes</h4>
+                        <div id="a2-movimientos-list" style="margin-bottom:12px;"></div>
+                        <h4 style="margin:0 0 6px 0; font-size:13px; color:#4ade80;">✅ Historial de pagos realizados (mes)</h4>
+                        <div id="a2-pagos-historial-tabla"></div>
                     </div>
                 </div>
             `;
@@ -980,13 +1048,41 @@
     };
 
     /* ------------------------------------------------------------------------
-       3. CONTABILIDAD MENSUAL (2 COLUMNAS + EDITAR / ELIMINAR + LIMPIAR)
+       3. CONTABILIDAD MENSUAL (CALENDARIO + 2 HOJAS + TABLA DE PAGOS)
        ------------------------------------------------------------------------ */
     window.openApp2ContabilidadScreen = async function () {
         ensureMenuButtonsAndScreens();
         showApp2Screen('app2-contabilidad-screen');
         poblarCategoriasContabilidad();
+        renderQuickMonths();
         window.app2ActualizarGuiaCategoria();
+        await window.app2CargarContabilidad();
+    };
+
+    function renderQuickMonths() {
+        const box = document.getElementById('a2-conta-quick-months');
+        const current = document.getElementById('a2-conta-mes')?.value || getCurrentMonthKey();
+        if (!box) return;
+        const list = [-2, -1, 0, 1, 2].map(d => shiftMonthKey(getCurrentMonthKey(), d));
+        box.innerHTML = list.map(mk => `
+            <button type="button" class="a2-month-btn ${mk === current ? 'active' : ''}" onclick="window.app2SelectMonth('${mk}')">
+                ${esc(formatMonthShort(mk))}
+            </button>
+        `).join('');
+    }
+
+    window.app2SelectMonth = async function (mk) {
+        const inp = document.getElementById('a2-conta-mes');
+        if (inp) inp.value = mk;
+        renderQuickMonths();
+        await window.app2CargarContabilidad();
+    };
+
+    window.app2StepMonth = async function (delta) {
+        const inp = document.getElementById('a2-conta-mes');
+        const next = shiftMonthKey(inp?.value || getCurrentMonthKey(), delta);
+        if (inp) inp.value = next;
+        renderQuickMonths();
         await window.app2CargarContabilidad();
     };
 
@@ -1022,31 +1118,20 @@
         sel.value = catId;
         window.app2ActualizarGuiaCategoria();
 
-        res.innerHTML = `Detectado: <strong>${esc(meta.label)}</strong> → <strong>${meta.naturaleza}</strong> / <strong>${meta.frecuencia}</strong>. ` +
-            `<em>Tip:</em> ${esc(meta.guide)}`;
+        res.innerHTML = `Detectado: <strong>${esc(meta.label)}</strong> → <strong>${meta.naturaleza}</strong> / <strong>${meta.frecuencia}</strong>.`;
     };
 
     window.app2LimpiarFormContabilidad = function () {
         app2EditingMovId = null;
-        const helper = document.getElementById('a2-helper-input');
-        const prov = document.getElementById('a2-mov-proveedor');
-        const monto = document.getElementById('a2-mov-monto');
-        const concepto = document.getElementById('a2-mov-concepto');
-        const estado = document.getElementById('a2-mov-estado');
-        const fecha = document.getElementById('a2-mov-fecha');
-        const title = document.getElementById('a2-form-mov-title');
-        const btnSave = document.getElementById('a2-btn-guardar-mov');
-        const btnCancel = document.getElementById('a2-btn-cancelar-edit');
-
-        if (helper) helper.value = '';
-        if (prov) prov.value = '';
-        if (monto) monto.value = '';
-        if (concepto) concepto.value = '';
-        if (estado) estado.value = 'pagado';
-        if (fecha) fecha.value = getTodayDate();
-        if (title) title.textContent = '+ Registro diario de gastos del taller';
-        if (btnSave) btnSave.textContent = '+ Sumar al día / mes';
-        if (btnCancel) btnCancel.style.display = 'none';
+        ['a2-helper-input', 'a2-mov-proveedor', 'a2-mov-monto', 'a2-mov-concepto'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        document.getElementById('a2-mov-estado').value = 'pagado';
+        document.getElementById('a2-mov-fecha').value = getTodayDate();
+        document.getElementById('a2-form-mov-title').textContent = '📖 Hoja 1 — Registro y Clasificador';
+        document.getElementById('a2-btn-guardar-mov').textContent = '+ Sumar al día / mes';
+        document.getElementById('a2-btn-cancelar-edit').style.display = 'none';
     };
 
     function parseMovMeta(mov) {
@@ -1081,6 +1166,7 @@
 
         if (monto <= 0) return alert('Ingresa un monto mayor a 0.');
 
+        const fechaPagoIso = estadoPago === 'pagado' ? new Date().toISOString() : null;
         const payload = {
             fecha_movimiento: fecha,
             mes_cierre: mesCierre,
@@ -1089,7 +1175,7 @@
             monto,
             monto_pagado: estadoPago === 'pagado' ? monto : 0,
             estado_pago: estadoPago,
-            fecha_pago: estadoPago === 'pagado' ? new Date().toISOString() : null,
+            fecha_pago: fechaPagoIso,
             notas: JSON.stringify({
                 categoria: meta.id,
                 naturaleza: meta.naturaleza,
@@ -1102,11 +1188,15 @@
             const { error } = await supabase.from(TABLES.movimientos).update(payload).eq('id', app2EditingMovId);
             if (error) return alert('Error actualizando: ' + error.message);
         } else {
-            const { error } = await supabase.from(TABLES.movimientos).insert([{ cuenta_id: null, ...payload }]);
+            const { data: ins, error } = await supabase.from(TABLES.movimientos).insert([{ cuenta_id: null, ...payload }]).select().single();
             if (error) return alert('Error guardando: ' + error.message);
+            if (estadoPago === 'pagado') {
+                recordPaidLog({ id: ins?.id || Date.now(), month: mesCierre, concepto, monto, paidAt: getTodayDate() });
+            }
         }
 
         document.getElementById('a2-conta-mes').value = mesCierre;
+        renderQuickMonths();
         window.app2LimpiarFormContabilidad();
         await window.app2CargarContabilidad();
     };
@@ -1131,23 +1221,29 @@
 
     window.app2EliminarMovimiento = async function (movId) {
         const supabase = db();
-        if (!supabase) return;
-        if (!confirm('¿Seguro que deseas eliminar este movimiento de contabilidad?')) return;
+        if (!supabase || !confirm('¿Seguro que deseas eliminar este movimiento de contabilidad?')) return;
         const { error } = await supabase.from(TABLES.movimientos).delete().eq('id', movId);
         if (error) return alert('Error eliminando: ' + error.message);
         if (app2EditingMovId === movId) window.app2LimpiarFormContabilidad();
         await window.app2CargarContabilidad();
     };
 
-    window.app2MarcarMovimientoPagado = async function (movId, montoTotal) {
+    window.app2MarcarMovimientoPagado = async function (movId, montoTotal, concepto) {
         const supabase = db();
-        if (!supabase) return;
-        if (!confirm('¿Marcar este movimiento como PAGADO?')) return;
+        if (!supabase || !confirm('¿Marcar este movimiento como PAGADO?')) return;
+        const hoy = getTodayDate();
         const { error } = await supabase
             .from(TABLES.movimientos)
             .update({ estado_pago: 'pagado', monto_pagado: montoTotal, fecha_pago: new Date().toISOString() })
             .eq('id', movId);
         if (error) return alert('Error: ' + error.message);
+        recordPaidLog({
+            id: movId,
+            month: document.getElementById('a2-conta-mes')?.value || getCurrentMonthKey(),
+            concepto: concepto || 'Pago',
+            monto: montoTotal,
+            paidAt: hoy
+        });
         await window.app2CargarContabilidad();
     };
 
@@ -1179,7 +1275,10 @@
         const kpisEl = document.getElementById('a2-conta-kpis');
         const invEl = document.getElementById('a2-inventario-resumen');
         const listEl = document.getElementById('a2-movimientos-list');
-        if (!supabase || !kpisEl || !invEl || !listEl) return;
+        const paidTblEl = document.getElementById('a2-pagos-historial-tabla');
+        if (!supabase || !kpisEl || !invEl || !listEl || !paidTblEl) return;
+
+        renderQuickMonths();
 
         const { data: movs, error } = await supabase
             .from(TABLES.movimientos)
@@ -1195,19 +1294,34 @@
         const rows = movs || [];
         let fijos = 0, variables = 0, costos = 0, gastos = 0, creditosPendientes = 0;
         const byCat = {};
+        const paidRows = [];
 
         rows.forEach(m => {
             const meta = parseMovMeta(m);
             const amt = Number(m.monto) || 0;
             if (meta.frecuencia === 'FIJO') fijos += amt; else variables += amt;
             if (meta.naturaleza === 'COSTO') costos += amt; else gastos += amt;
-            if (m.estado_pago !== 'pagado') creditosPendientes += Math.max(0, amt - (Number(m.monto_pagado) || 0));
+            if (m.estado_pago !== 'pagado') {
+                creditosPendientes += Math.max(0, amt - (Number(m.monto_pagado) || 0));
+            } else {
+                paidRows.push({
+                    concepto: m.concepto,
+                    monto: amt,
+                    fechaPago: m.fecha_pago ? String(m.fecha_pago).slice(0, 10) : m.fecha_movimiento
+                });
+            }
 
             if (!byCat[meta.categoriaId]) {
                 byCat[meta.categoriaId] = { label: meta.categoriaLabel, naturaleza: meta.naturaleza, frecuencia: meta.frecuencia, total: 0, count: 0 };
             }
             byCat[meta.categoriaId].total += amt;
             byCat[meta.categoriaId].count += 1;
+        });
+
+        getPaidLog().filter(p => p.month === mes).forEach(p => {
+            if (!paidRows.some(r => r.concepto === p.concepto && r.monto === p.monto && r.fechaPago === p.paidAt)) {
+                paidRows.push({ concepto: p.concepto, monto: p.monto, fechaPago: p.paidAt });
+            }
         });
 
         const { facturado, gananciaMarcada } = calcularIngresosYGananciaMes(mes);
@@ -1223,51 +1337,54 @@
             <tr>
                 <td>${esc(c.label)}</td>
                 <td><span class="a2-pill">${esc(c.naturaleza)}</span></td>
-                <td><span class="a2-pill ${c.frecuencia === 'FIJO' ? 'a2-pill-fixed' : 'a2-pill-var'}">${esc(c.frecuencia)}</span></td>
                 <td>${c.count}</td>
                 <td style="text-align:right; font-weight:bold;">${money(c.total)}</td>
             </tr>
         `).join('');
 
         invEl.innerHTML = `
-            <div style="font-size:12px; color:#bae6fd; margin-bottom:8px;">
+            <div style="font-size:11px; color:#bae6fd; margin-bottom:6px;">
                 Gastos: <strong>${money(gastos)}</strong> • Costos: <strong>${money(costos)}</strong> • Total: <strong>${money(fijos + variables)}</strong>
             </div>
             <table class="a2-table">
-                <thead>
-                    <tr><th>Apartado</th><th>Tipo</th><th>Frecuencia</th><th>Mov.</th><th style="text-align:right;">Total</th></tr>
-                </thead>
-                <tbody>${catRows || '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">Sin datos en este mes</td></tr>'}</tbody>
+                <thead><tr><th>Apartado</th><th>Tipo</th><th>Mov.</th><th style="text-align:right;">Total</th></tr></thead>
+                <tbody>${catRows || '<tr><td colspan="4" style="text-align:center; color:#94a3b8;">Sin datos en este mes</td></tr>'}</tbody>
             </table>
         `;
 
         listEl.innerHTML = rows.length === 0
-            ? `<p style="color:#94a3b8; text-align:center; padding:12px;">Sin movimientos en ${esc(mes)}.</p>`
+            ? `<p style="color:#94a3b8; text-align:center; padding:10px;">Sin movimientos en ${esc(formatMonthLabel(mes))}.</p>`
             : rows.map(m => {
                 const meta = parseMovMeta(m);
                 const pend = m.estado_pago !== 'pagado';
                 const encoded = encodeURIComponent(JSON.stringify(m));
+                const safeConcept = encodeURIComponent(m.concepto || '');
                 return `
-                    <div style="background:#040811; border:1px solid #163252; border-radius:8px; padding:10px; margin-bottom:8px;">
+                    <div style="background:#040811; border:1px solid #163252; border-radius:8px; padding:9px; margin-bottom:7px;">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
                             <div>
                                 <strong style="color:#fff;">${esc(m.concepto)}</strong>
                                 <span class="a2-pill" style="margin-left:5px;">${meta.naturaleza}</span>
-                                <span class="a2-pill ${meta.frecuencia === 'FIJO' ? 'a2-pill-fixed' : 'a2-pill-var'}">${meta.frecuencia}</span>
-                                <div style="font-size:11px; color:#94a3b8; margin-top:3px;">
+                                <div style="font-size:11px; color:#94a3b8; margin-top:2px;">
                                     ${esc(m.fecha_movimiento)} • ${esc(meta.categoriaLabel)} ${m.proveedor ? `• Prov: ${esc(m.proveedor)}` : ''}
                                 </div>
                             </div>
                             <strong style="color:${pend ? '#f87171' : '#4ade80'};">${money(m.monto)}</strong>
                         </div>
-                        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
-                            ${pend ? `<button type="button" class="a2-btn-sm" style="background:#059669; color:#fff;" onclick="window.app2MarcarMovimientoPagado(${m.id}, ${Number(m.monto)})">✓ Pagado</button>` : ''}
+                        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:7px;">
+                            ${pend ? `<button type="button" class="a2-btn-sm" style="background:#059669; color:#fff;" onclick="window.app2MarcarMovimientoPagado(${m.id}, ${Number(m.monto)}, decodeURIComponent('${safeConcept}'))">✓ Pagado</button>` : ''}
                             <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2EditarMovimiento('${encoded}')">✏️ Editar</button>
                             <button type="button" class="a2-btn-sm" style="background:#dc2626; color:#fff;" onclick="window.app2EliminarMovimiento(${m.id})">🗑️ Eliminar</button>
                         </div>
                     </div>
                 `;
             }).join('');
+
+        paidTblEl.innerHTML = paidRows.length === 0
+            ? `<div style="font-size:11px; color:#94a3b8;">Sin pagos marcados en este mes.</div>`
+            : `<table class="a2-table"><thead><tr><th>Trabajador / Concepto</th><th>Estado</th><th>Monto</th><th>Fecha pago</th></tr></thead><tbody>` +
+              paidRows.map(p => `<tr><td>${esc(p.concepto)}</td><td style="color:#4ade80; font-weight:bold;">Pagado</td><td>${money(p.monto)}</td><td>${esc(p.fechaPago)}</td></tr>`).join('') +
+              `</tbody></table>`;
     };
 
     /* ------------------------------------------------------------------------
