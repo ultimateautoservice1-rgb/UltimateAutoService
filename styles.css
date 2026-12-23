@@ -1224,6 +1224,7 @@ button {
 }
 
 .warranty-section {
+    order: 1;
     border: 1px solid #163252 !important;
     background: #081224 !important;
     color: #bae6fd !important;
@@ -1240,6 +1241,10 @@ button {
     width: 13px;
     height: 13px;
     vertical-align: middle;
+}
+
+.signature-frame-container {
+    order: 2;
 }
 
 .signature-frame {
@@ -1548,10 +1553,10 @@ button {
     }
 }
 
-/* --- PRINT STYLES (CLEAN BLACK, NO PROFIT/ATTACHMENTS, WARRANTY CHECKBOXES VISIBLE, FOOTER PINNED) --- */
+/* --- PRINT STYLES (CLEAN BLACK, WARRANTY LEFT, SIGNATURE RIGHT, FOOTER PINNED) --- */
 @media print {
     @page {
-        margin: 0.3in !important;
+        margin: 0.25in !important;
         size: letter portrait;
     }
 
@@ -1634,7 +1639,7 @@ button {
     #invoice-template {
         display: flex !important;
         flex-direction: column !important;
-        min-height: 10.35in !important;
+        min-height: 10.45in !important;
         width: 100% !important;
         color: #000 !important;
         background: #fff !important;
@@ -1654,8 +1659,8 @@ button {
         align-items: flex-start !important;
         width: 100% !important;
         border-bottom: 2px solid #000 !important;
-        padding-bottom: 10px !important;
-        margin-bottom: 14px !important;
+        padding-bottom: 8px !important;
+        margin-bottom: 12px !important;
     }
 
     .header-left {
@@ -1680,7 +1685,7 @@ button {
     .totals-box {
         width: 280px !important;
         margin-left: auto !important;
-        margin-bottom: 14px !important;
+        margin-bottom: 12px !important;
     }
 
     .taller-info h2,
@@ -1733,6 +1738,8 @@ button {
     #itemsTable tr,
     .totals-box,
     .invoice-footer-container,
+    .warranty-and-signature,
+    .footer-grid,
     .warranty-section,
     .signature-frame-container {
         break-inside: avoid !important;
@@ -1741,7 +1748,9 @@ button {
 
     .invoice-footer-container,
     .warranty-and-signature,
-    .footer-grid {
+    .footer-grid,
+    #invoice-template > div:has(.warranty-section),
+    #invoice-template > div:has(.signature-frame-container) {
         margin-top: auto !important;
         padding-top: 10px !important;
         border-top: 1px solid #000 !important;
@@ -1749,15 +1758,25 @@ button {
         flex-direction: row !important;
         justify-content: space-between !important;
         align-items: stretch !important;
-        gap: 20px !important;
+        gap: 16px !important;
         width: 100% !important;
     }
 
-    .warranty-section,
-    .signature-frame-container {
+    .warranty-section {
+        order: 1 !important;
         width: 48% !important;
         max-width: 48% !important;
         flex: 0 0 48% !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+    }
+
+    .signature-frame-container {
+        order: 2 !important;
+        width: 48% !important;
+        max-width: 48% !important;
+        flex: 0 0 48% !important;
+        margin-left: auto !important;
         visibility: visible !important;
         opacity: 1 !important;
     }
