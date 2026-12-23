@@ -1,6 +1,7 @@
 /* ============================================================================
    ULTIMATE AUTO SERVICE — app2.js (Módulo Complementario Completo)
    - Respeta pantallas, clases .screen.active, folios y flujo de app.js
+   - Protege sesión/navegación al usar cámara en celular (evita expulsar al login)
    - Aísla el visor de recibos para que NO se encime con Receipt Archive
    - Envía a Archivo directo (funciones nativas + localStorage + Supabase)
    - Excluye facturas archivadas de ventas, cobros y ganancias del mes
@@ -166,6 +167,19 @@
         }
     }
 
+    function hasStoredSessionToken() {
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i) || '';
+                if ((k.startsWith('sb-') && k.endsWith('-auth-token')) || /auth|session|token/i.test(k)) {
+                    const val = localStorage.getItem(k);
+                    if (val && val.length > 10) return true;
+                }
+            }
+        } catch (e) {}
+        return false;
+    }
+
     function getProfitMarks() {
         try {
             const raw = localStorage.getItem(PROFIT_MARKS_KEY);
@@ -295,6 +309,7 @@
 
     function openApp2Screen(screenId) {
         app2ReturnScreen = screenId;
+        try { sessionStorage.setItem('app2LastScreen', screenId); } catch (e) {}
         setActiveScreenClean(screenId);
     }
 
@@ -340,10 +355,102 @@
         return isArchivedOrInspection(window.currentlyViewedInvoice);
     }
 
+    /* --- GUARDIÁN DE CÁMARA Y SESIÓN EN MÓVIL --- */
+    function bindMobileCameraSessionGuard() {
+        if (window.__app2CameraGuardBound) return;
+        window.__app2CameraGuardBound = true;
+
+        window.__app2CameraActive = false;
+        window.__app2CameraTimer = null;
+
+        function armCameraGuard() {
+            window.__app2CameraActive = true;
+            try { sessionStorage.setItem('app2CameraActive', String(Date.now())); } catch (e) {}
+            clearTimeout(window.__app2CameraTimer);
+            window.__app2CameraTimer = setTimeout(() => {
+                window.__app2CameraActive = false;
+                try { sessionStorage.removeItem('app2CameraActive'); } catch (e) {}
+            }, 180000);
+        }
+
+        function disarmCameraGuard() {
+            clearTimeout(window.__app2CameraTimer);
+            window.__app2CameraTimer = setTimeout(() => {
+                window.__app2CameraActive = false;
+                try { sessionStorage.removeItem('app2CameraActive'); } catch (e) {}
+            }, 2500);
+        }
+
+        function isCameraGuardArmed() {
+            if (window.__app2CameraActive) return true;
+            try {
+                const ts = parseInt(sessionStorage.getItem('app2CameraActive') || '0', 10);
+                if (ts && (Date.now() - ts) < 180000) return true;
+            } catch (e) {}
+            return false;
+        }
+
+        document.addEventListener('click', (e) => {
+            const input = e.target?.closest?.('input[type="file"][capture]');
+            const label = e.target?.closest?.('label');
+            const hasCaptureLabel = label && label.querySelector('input[type="file"][capture]');
+            if (input || hasCaptureLabel) {
+                armCameraGuard();
+            }
+        }, true);
+
+        document.addEventListener('change', (e) => {
+            if (e.target?.matches?.('input[type="file"][capture]')) {
+                disarmCameraGuard();
+            }
+        }, true);
+
+        window.addEventListener('pageshow', async () => {
+            if (!isCameraGuardArmed()) return;
+            disarmCameraGuard();
+
+            const supabase = db();
+            if (supabase?.auth?.getSession) {
+                try {
+                    await supabase.auth.getSession();
+                } catch (e) {}
+            }
+
+            const lastScreen = sessionStorage.getItem('app2LastScreen');
+            if (lastScreen && APP2_SCREEN_IDS.includes(lastScreen)) {
+                const loginOverlay = document.getElementById('login-overlay');
+                if (loginOverlay && getComputedStyle(loginOverlay).display !== 'none' && hasStoredSessionToken()) {
+                    loginOverlay.style.display = 'none';
+                }
+                setActiveScreenClean(lastScreen);
+            }
+        });
+
+        const origShowScreen = window.showScreen;
+        if (typeof origShowScreen === 'function') {
+            window.showScreen = function (screenId, ...args) {
+                const isLogin = /login|auth|signin/i.test(String(screenId || ''));
+                if (isLogin && (isCameraGuardArmed() || hasStoredSessionToken())) {
+                    const supabase = db();
+                    if (supabase?.auth?.getSession) {
+                        supabase.auth.getSession().catch(() => {});
+                    }
+                    const lastScreen = sessionStorage.getItem('app2LastScreen');
+                    if (lastScreen && APP2_SCREEN_IDS.includes(lastScreen)) {
+                        setActiveScreenClean(lastScreen);
+                        return;
+                    }
+                }
+                return origShowScreen.apply(this, [screenId, ...args]);
+            };
+        }
+    }
+
     window.app2BackToMenu = function () {
         window.editingInvoiceId = null;
         window.currentlyViewedInvoice = null;
         app2ActiveInvoiceCtx = null;
+        try { sessionStorage.removeItem('app2LastScreen'); } catch (e) {}
 
         APP2_SCREEN_IDS.forEach(id => {
             const el = document.getElementById(id);
@@ -653,14 +760,36 @@
         }
     }
 
+    async function compressImageIfNeeded(file, maxDim = 1600, quality = 0.8) {
+        if (!file || !String(file.type || '').startsWith('image/')) return file;
+        try {
+            const bitmap = await createImageBitmap(file);
+            const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+            const w = Math.max(1, Math.round(bitmap.width * scale));
+            const h = Math.max(1, Math.round(bitmap.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(bitmap, 0, 0, w, h);
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+            if (!blob) return file;
+            const cleanName = (file.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg';
+            return new File([blob], cleanName, { type: 'image/jpeg' });
+        } catch (e) {
+            return file;
+        }
+    }
+
     async function uploadComprobanteFile(ordenId, file) {
         const supabase = db();
         if (!supabase || !file) return { path: null, url: null, type: null };
-        const safeName = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
+        const preparedFile = await compressImageIfNeeded(file);
+        const safeName = (preparedFile.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
         const archivoPath = `orden_${ordenId}/${Date.now()}_${safeName}`;
-        const tipoArchivo = file.type || (safeName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+        const tipoArchivo = preparedFile.type || (safeName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
 
-        const { error: upErr } = await supabase.storage.from(STORAGE_BUCKET).upload(archivoPath, file, { upsert: true, contentType: tipoArchivo });
+        const { error: upErr } = await supabase.storage.from(STORAGE_BUCKET).upload(archivoPath, preparedFile, { upsert: true, contentType: tipoArchivo });
         if (upErr) return { path: null, url: null, type: tipoArchivo, error: upErr.message };
 
         const { data: signed } = await supabase.storage.from(STORAGE_BUCKET).createSignedUrl(archivoPath, 60 * 60 * 24 * 365);
@@ -1888,6 +2017,7 @@
 
     function bootApp2() {
         ensureMenuButtonsAndScreens();
+        bindMobileCameraSessionGuard();
         bindViewerAttachmentsHook();
         bindEditorBackHook();
         bindArchiveHook();
