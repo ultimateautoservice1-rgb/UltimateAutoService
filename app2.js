@@ -2,6 +2,7 @@
    ULTIMATE AUTO SERVICE — app2.js (Módulo Complementario Corregido)
    - Respeta pantallas, clases .screen.active, folios y flujo de app.js
    - Retroceso limpio en Visor (← Back), Editor (← Cancel & Back) y Menú
+   - Excluye facturas archivadas de ventas, cobros y ganancias del mes
    - Flujo 1: Diagnóstico / Inspección y Piezas Externas (PDF / Foto / Cámara)
    - Flujo 2: Contabilidad Mensual (2 hojas, GASTO/COSTO, FIJO/VARIABLE, pagos)
    - Flujo 3: Historial Interno Taller (Cliente -> Placas -> Recibos + Ganancia)
@@ -99,6 +100,14 @@
         return String(plate || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     }
 
+    function isArchivedOrInspection(inv) {
+        if (!inv) return true;
+        if (inv.docMode === 'inspection') return true;
+        if (inv.archived === true || inv.isArchived === true) return true;
+        const st = String(inv.status || inv.estado || '').toLowerCase().trim();
+        return st === 'archived' || st === 'archivada' || st === 'archivo';
+    }
+
     function getCurrentMonthKey() {
         const d = new Date();
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -146,7 +155,7 @@
 
     function getClientsSafe() {
         try {
-            if (typeof window.loadClients === 'function') return window.loadClients();
+            if (typeof window.loadClients === 'function') return window.loadClients() || [];
         } catch (e) {}
         try {
             const raw = localStorage.getItem('ultimateAutoHauzClientsCache');
@@ -265,7 +274,6 @@
         return t.startsWith('image/') || /\.(png|jpg|jpeg|webp|gif)(\?|$)/i.test(u);
     }
 
-    /* --- NAVEGACIÓN RESPETANDO .screen.active DE app.js --- */
     function setActiveScreenClean(screenId) {
         document.querySelectorAll('.screen').forEach(s => {
             s.classList.remove('active');
@@ -284,6 +292,23 @@
     function openApp2Screen(screenId) {
         app2ReturnScreen = screenId;
         setActiveScreenClean(screenId);
+    }
+
+    function ensureViewerVisible() {
+        const viewerArea = document.getElementById('viewer-content-area');
+        if (!viewerArea) return;
+        viewerArea.style.display = 'block';
+        const viewerScreen = viewerArea.closest('.screen');
+        if (viewerScreen) {
+            document.querySelectorAll('.screen').forEach(s => {
+                if (s !== viewerScreen) {
+                    s.classList.remove('active');
+                    if (APP2_SCREEN_IDS.includes(s.id)) s.style.display = 'none';
+                }
+            });
+            viewerScreen.classList.add('active');
+            viewerScreen.style.display = 'block';
+        }
     }
 
     window.app2BackToMenu = function () {
@@ -355,47 +380,21 @@
         style.id = 'app2-inspection-styles';
         style.textContent = `
             .a2-panel {
-                background: #081224;
-                border: 1px solid #0284c7;
-                border-radius: 10px;
-                padding: 14px;
-                margin-bottom: 14px;
-                box-shadow: 0 0 14px rgba(0, 195, 255, 0.16);
+                background: #081224; border: 1px solid #0284c7; border-radius: 10px;
+                padding: 14px; margin-bottom: 14px; box-shadow: 0 0 14px rgba(0, 195, 255, 0.16);
             }
             .a2-book-frame {
-                background: #061021;
-                border: 2px solid #00d4ff;
-                border-radius: 14px;
-                padding: 14px;
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-                gap: 12px;
+                background: #061021; border: 2px solid #00d4ff; border-radius: 14px;
+                padding: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px;
             }
-            .a2-book-sheet {
-                background: #081429;
-                padding: 16px;
-                border-radius: 10px;
-                border: 1px solid #163252;
-            }
+            .a2-book-sheet { background: #081429; padding: 16px; border-radius: 10px; border: 1px solid #163252; }
             .a2-cal-bar {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 8px;
-                background: #040811;
-                border: 1px solid #1e3a5f;
-                border-radius: 10px;
-                padding: 10px 12px;
-                margin-bottom: 12px;
+                display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+                background: #040811; border: 1px solid #1e3a5f; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px;
             }
             .a2-section-guide {
-                background: rgba(2, 132, 199, 0.14);
-                border-left: 4px solid #00e5ff;
-                padding: 8px 12px;
-                border-radius: 6px;
-                font-size: 12px;
-                color: #bae6fd;
-                margin-bottom: 10px;
+                background: rgba(2, 132, 199, 0.14); border-left: 4px solid #00e5ff;
+                padding: 8px 12px; border-radius: 6px; font-size: 12px; color: #bae6fd; margin-bottom: 10px;
             }
             .a2-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
             .a2-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; margin-bottom: 14px; }
@@ -710,6 +709,9 @@
         if (document.getElementById('app2-historial-screen')?.classList.contains('active')) {
             window.app2CargarHistorial();
         }
+        if (document.getElementById('app2-contabilidad-screen')?.classList.contains('active')) {
+            window.app2CargarContabilidad();
+        }
     };
 
     function renderViewerProfitBar(viewerArea, invoice) {
@@ -725,10 +727,12 @@
             bar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#081224; border:1px solid #22c55e; border-radius:8px; padding:10px 14px; margin-bottom:12px; color:#e0f2fe;';
             viewerArea.insertBefore(bar, viewerArea.firstChild);
         }
+        const archivedLabel = isArchivedOrInspection(invoice) ? ' <span class="a2-pill" style="border-color:#f59e0b; color:#fde68a;">ARCHIVADA (no cuenta en mes)</span>' : '';
         bar.innerHTML = `
             <div style="font-size:13px;">
                 💰 <strong>Ganancia del recibo:</strong>
                 ${savedProfit !== undefined ? `<span style="color:#4ade80; font-weight:bold; margin-left:6px;">${money(savedProfit)}</span>` : '<span style="color:#94a3b8; margin-left:6px;">Sin marcar</span>'}
+                ${archivedLabel}
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn-pay-action" onclick="window.app2AbrirModalGanancia('${esc(clientId)}', '${esc(invoice.id)}', '${esc(invoice.totalDue || '$0.00')}')">
@@ -745,14 +749,24 @@
         const inv = window.currentlyViewedInvoice;
         const client = window.currentClient;
         if (!inv || !client) return;
-        window.app2EditarFacturaDesdeHistorial(client.id, inv.id, inv);
+
+        // Excluir de ganancia local al archivar
+        const marks = getProfitMarks();
+        delete marks[`${client.id}_${inv.id}`];
+        saveProfitMarks(marks);
+
+        window.app2EditarFacturaDesdeHistorial(client.id, inv.id);
         setTimeout(() => {
             const btn = document.getElementById('archive-invoice-btn');
             if (btn) {
                 btn.style.display = 'inline-block';
                 btn.click();
             }
-        }, 120);
+            setTimeout(() => {
+                if (document.getElementById('app2-historial-screen')?.classList.contains('active')) window.app2CargarHistorial();
+                if (document.getElementById('app2-contabilidad-screen')?.classList.contains('active')) window.app2CargarContabilidad();
+            }, 350);
+        }, 140);
     };
 
     /* --- HOOKS NO INVASIVOS SOBRE app.js --- */
@@ -767,6 +781,7 @@
             app2ViewerBackScreen = backScreen || 'client-history-screen';
             origView.apply(this, arguments);
             injectApp2Styles();
+            ensureViewerVisible();
 
             const backBtn = document.getElementById('viewer-back-btn');
             if (backBtn) {
@@ -787,7 +802,7 @@
                     const activeInv = invoice || window.currentlyViewedInvoice;
                     const activeClient = window.currentClient;
                     if (activeInv && activeClient) {
-                        window.app2EditarFacturaDesdeHistorial(activeClient.id, activeInv.id, activeInv);
+                        window.app2EditarFacturaDesdeHistorial(activeClient.id, activeInv.id);
                     } else if (typeof window.editSavedInvoice === 'function') {
                         window.editSavedInvoice();
                     }
@@ -871,6 +886,29 @@
             }
             if (typeof origCancel === 'function') return origCancel.apply(this, arguments);
             window.app2BackToMenu();
+        };
+    }
+
+    function bindArchiveHook() {
+        if (window.__app2ArchiveHookBound) return;
+        window.__app2ArchiveHookBound = true;
+
+        const origArchive = window.archiveCurrentInvoice || window.archiveInvoice;
+        if (typeof origArchive !== 'function') return;
+
+        const fnName = window.archiveCurrentInvoice ? 'archiveCurrentInvoice' : 'archiveInvoice';
+        window[fnName] = async function () {
+            const clientId = window.currentClient?.id;
+            const invId = window.editingInvoiceId ?? window.currentlyViewedInvoice?.id;
+            if (clientId != null && invId != null) {
+                const marks = getProfitMarks();
+                delete marks[`${clientId}_${invId}`];
+                saveProfitMarks(marks);
+            }
+            const res = await origArchive.apply(this, arguments);
+            if (document.getElementById('app2-historial-screen')?.classList.contains('active')) window.app2CargarHistorial();
+            if (document.getElementById('app2-contabilidad-screen')?.classList.contains('active')) window.app2CargarContabilidad();
+            return res;
         };
     }
 
@@ -1491,7 +1529,7 @@
         let facturado = 0, gananciaMarcada = 0;
         getClientsSafe().forEach(c => {
             (c.invoices || []).forEach(inv => {
-                if (!inv || inv.archived || inv.docMode === 'inspection') return;
+                if (isArchivedOrInspection(inv)) return;
                 if (extractMonthKey(inv.paidAt || inv.date) === mes) {
                     facturado += parseFloat(String(inv.totalDue || '0').replace(/[^0-9.-]+/g, '')) || 0;
                     const v = marks[`${c.id}_${inv.id}`];
@@ -1639,7 +1677,7 @@
 
         getClientsSafe().forEach(c => {
             (c.invoices || []).forEach(inv => {
-                if (!inv || inv.archived || inv.docMode === 'inspection') return;
+                if (isArchivedOrInspection(inv)) return;
                 const monthKey = extractMonthKey(inv.paidAt || inv.date);
                 monthsSet.add(monthKey);
                 const total = parseFloat(String(inv.totalDue || '0').replace(/[^0-9.-]+/g, '')) || 0;
@@ -1746,6 +1784,7 @@
         ensureMenuButtonsAndScreens();
         bindViewerAttachmentsHook();
         bindEditorBackHook();
+        bindArchiveHook();
         bindReceiptConversionHook();
     }
 
