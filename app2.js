@@ -5,6 +5,7 @@
              y FIJO/VARIABLE, edición/eliminación y control de pagos
    - Flujo 3: Historial Interno Taller (Perfil cliente -> Carros -> Facturas)
    - Ganancias dentro del visor al abrir el recibo + vista clara de archivos
+   - Edición de recibos funcional + botón "Move to Archive" visible al editar
    ============================================================================ */
 
 (function () {
@@ -359,6 +360,14 @@
         }
         viewerArea.style.display = 'block';
         return screenEl;
+    }
+
+    function syncArchiveButtonForEditing() {
+        const archiveBtn = document.getElementById('archive-invoice-btn');
+        if (!archiveBtn) return;
+        const hasEditId = window.editingInvoiceId !== null && window.editingInvoiceId !== undefined;
+        const hasClient = Boolean(window.currentClient && window.currentClient.id);
+        archiveBtn.style.display = (hasEditId && hasClient) ? 'inline-block' : 'none';
     }
 
     window.app2BackToMenu = function () {
@@ -931,11 +940,30 @@
                 💰 <strong>Ganancia del recibo:</strong>
                 ${savedProfit !== null ? `<span style="color:#4ade80; font-weight:bold; margin-left:6px;">${money(savedProfit)}</span>` : '<span style="color:#94a3b8; margin-left:6px;">Sin marcar</span>'}
             </div>
-            <button type="button" class="btn-pay-action" onclick="window.app2AbrirModalGanancia('${esc(clientId)}', '${esc(invoice.id)}', '${esc(invoice.totalDue || '$0.00')}')">
-                ${savedProfit !== null ? 'Editar Ganancia' : 'Marcar Ganancia'}
-            </button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn-pay-action" onclick="window.app2AbrirModalGanancia('${esc(clientId)}', '${esc(invoice.id)}', '${esc(invoice.totalDue || '$0.00')}')">
+                    ${savedProfit !== null ? 'Editar Ganancia' : 'Marcar Ganancia'}
+                </button>
+                <button type="button" class="a2-btn-sm" style="background:#6c757d; color:#fff;" onclick="window.app2MandarArchivoDesdeVisor()">
+                    📦 Mandar a Archivo
+                </button>
+            </div>
         `;
     }
+
+    window.app2MandarArchivoDesdeVisor = function () {
+        const inv = window.currentlyViewedInvoice;
+        const client = window.currentClient;
+        if (!inv || !client) return;
+        window.app2EditarFacturaDesdeHistorial(client.id, inv.id);
+        setTimeout(() => {
+            const btn = document.getElementById('archive-invoice-btn');
+            if (btn) {
+                btn.style.display = 'inline-block';
+                btn.click();
+            }
+        }, 120);
+    };
 
     function bindViewerAttachmentsHook() {
         if (window.__app2ViewerHookBound) return;
@@ -948,6 +976,19 @@
             origView.apply(this, arguments);
             injectApp2Styles();
             revealViewerContainer();
+
+            const editBtn = document.getElementById('viewer-edit-btn');
+            if (editBtn) {
+                editBtn.disabled = false;
+                editBtn.style.display = 'inline-block';
+                editBtn.onclick = function () {
+                    if (window.currentClient && window.currentlyViewedInvoice) {
+                        window.app2EditarFacturaDesdeHistorial(window.currentClient.id, window.currentlyViewedInvoice.id);
+                    } else if (typeof window.editSavedInvoice === 'function') {
+                        window.editSavedInvoice();
+                    }
+                };
+            }
 
             const backBtn = document.getElementById('viewer-back-btn');
             if (backBtn) {
@@ -1867,7 +1908,6 @@
 
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
-        window.editingInvoiceId = inv.id;
         app2ActiveInvoiceCtx = { clientId: client.id, invoiceId: inv.id, markKey: `${client.id}_${inv.id}` };
 
         hideAllApp2Screens();
@@ -1877,13 +1917,20 @@
         });
 
         if (typeof window.editSavedInvoice === 'function') {
-            window.editSavedInvoice(inv, client);
+            window.editSavedInvoice();
         }
+
+        window.editingInvoiceId = inv.id;
+        window.currentClient = client;
+        syncArchiveButtonForEditing();
+
         const editScreen = document.getElementById('invoice-content');
         if (editScreen) {
             editScreen.classList.add('active');
-            editScreen.style.display = 'block';
+            editScreen.style.display = 'flex';
+            editScreen.style.flexDirection = 'column';
         }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     window.app2CargarHistorial = async function () {
