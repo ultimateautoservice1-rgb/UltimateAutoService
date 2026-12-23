@@ -1,11 +1,11 @@
 /* ============================================================================
-   ULTIMATE AUTO SERVICE — app2.js (v4 Completo)
+   ULTIMATE AUTO SERVICE — app2.js (v5 Completo)
    - Fix navegación Back to Menu (limpia inline display y libera dashboard)
    - Convertir a Factura Normal: modal Pagada / Pendiente + borrador seguro
-   - Historial Interno Taller: compacto (Cliente + Placa) + factura + ganancia
-   - Diagnóstico y Piezas: cliente escribible/seleccionable, placas y cámara
-   - Contabilidad Mensual: marco azul con 2 hojas + calendario + tabla de pagos
-   - Clasificador corregido ("trabajador" -> Sueldos y salarios)
+     (NO marca convertida hasta guardar y respeta contador INV-XXXX)
+   - Historial Interno Taller: agrupado por Cliente (incluye repetidos) + Placas A-Z
+   - Contabilidad Mensual: sin "Meta a generar", marco azul con 2 hojas
+   - Profits Received: ordenado por Placa y Cliente (referencia de factura)
    ============================================================================ */
 
 (function () {
@@ -15,6 +15,7 @@
     const PROFIT_MARKS_KEY = 'ultimateAutoApp2ProfitMarks';
     const PAID_LOG_KEY = 'ultimateAutoApp2PaidLog';
     const PENDING_DRAFT_KEY = 'ultimateAutoApp2PendingInvoiceDraft';
+    const PENDING_ORDER_MAP_KEY = 'ultimateAutoApp2PendingOrderByFolio';
 
     const TABLES = {
         clientes: 'clientes',
@@ -97,6 +98,7 @@
 
     let app2HistMonthFilter = 'ALL';
     let app2EditingMovId = null;
+    const app2ExpandedClients = new Set();
     const app2ExpandedHistory = new Set();
 
     function db() {
@@ -125,6 +127,14 @@
     function money(n) {
         const val = Number(n) || 0;
         return val.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+    }
+
+    function compareAZ(a, b) {
+        return String(a || '').trim().localeCompare(String(b || '').trim(), 'en', { sensitivity: 'base' });
+    }
+
+    function normalizeClientKey(name) {
+        return String(name || 'Sin cliente').trim().toLowerCase().replace(/\s+/g, ' ');
     }
 
     function getCurrentMonthKey() {
@@ -171,6 +181,48 @@
         const [y, m] = String(key || '').split('-');
         const idx = (parseInt(m, 10) || 1) - 1;
         return `${MONTH_SHORT_ES[idx] || m} ${String(y || '').slice(-2)}`;
+    }
+
+    function getNextInvoiceFolioSafe() {
+        try {
+            if (typeof window.getInvoiceNumber === 'function') {
+                const n = parseInt(window.getInvoiceNumber(), 10);
+                if (!isNaN(n) && n > 0 && n < 100000) {
+                    return `INV-${String(n).padStart(4, '0')}`;
+                }
+            }
+        } catch (e) {}
+
+        let maxId = 0;
+        getClientsSafe().forEach(c => {
+            (c.invoices || []).forEach(inv => {
+                const num = parseInt(inv?.id, 10);
+                if (!isNaN(num) && num > maxId && num < 100000) {
+                    maxId = num;
+                }
+            });
+        });
+        const stored = parseInt(localStorage.getItem('lastInvoiceNumber') || '1', 10);
+        const nextNum = Math.max(1, isNaN(stored) ? 1 : stored, maxId + 1);
+        return `INV-${String(nextNum).padStart(4, '0')}`;
+    }
+
+    function getPendingOrderMap() {
+        try {
+            const raw = localStorage.getItem(PENDING_ORDER_MAP_KEY);
+            const parsed = raw ? JSON.parse(raw) : {};
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function setPendingOrderForFolio(folio, orderId) {
+        const map = getPendingOrderMap();
+        map[String(folio)] = Number(orderId);
+        try {
+            localStorage.setItem(PENDING_ORDER_MAP_KEY, JSON.stringify(map));
+        } catch (e) {}
     }
 
     function getPaidLog() {
@@ -420,6 +472,13 @@
                 border-top: 1px solid #1e3a5f;
                 font-size: 12px;
             }
+            .a2-plate-subrow {
+                background: #040811;
+                border: 1px solid #163252;
+                border-radius: 8px;
+                padding: 8px 10px;
+                margin-top: 6px;
+            }
         `;
         document.head.appendChild(style);
     }
@@ -528,11 +587,7 @@
             sec.innerHTML = `
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-                    <h2 style="margin:0;">📊 Contabilidad Mensual y Hoja de Meta</h2>
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <label for="a2-meta-ganancia" style="font-size:12px; color:#94a3b8;">Meta ganancia ($):</label>
-                        <input type="number" id="a2-meta-ganancia" class="cal-input" style="width:120px;" step="50" value="3000" onchange="window.app2CargarContabilidad()">
-                    </div>
+                    <h2 style="margin:0;">📊 Contabilidad Mensual</h2>
                 </div>
                 <div class="a2-cal-bar">
                     <button type="button" class="a2-month-btn" onclick="window.app2StepMonth(-1)">◀ Mes anterior</button>
@@ -589,7 +644,7 @@
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🔐 Historial Interno Taller (Control de Ganancias)</h2>
                 <div class="a2-section-guide">
-                    Solo se muestra <strong>Cliente y Placa</strong>. Toca un registro para ver la factura completa y guardar su <strong>ganancia ($)</strong>.
+                    Clientes ordenados <strong>A–Z</strong> (repetidos agrupados en uno solo) y sus <strong>placas/facturas</strong> adentro. Toca una factura para editar o guardar su <strong>ganancia ($)</strong>.
                 </div>
                 <div id="a2-hist-profit-summary" class="a2-kpi-grid"></div>
                 <div id="a2-hist-month-tabs" class="a2-month-tabs"></div>
@@ -620,7 +675,7 @@
     function app2PoblarDatalistClientes() {
         const dl = document.getElementById('a2-clientes-datalist');
         if (!dl) return;
-        const clients = getClientsSafe().slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+        const clients = getClientsSafe().slice().sort((a, b) => compareAZ(a.name, b.name));
         dl.innerHTML = clients.map(c => `<option value="${esc(c.name)}"></option>`).join('');
     }
 
@@ -632,30 +687,32 @@
         if (!input || !hiddenId || !box || !list) return;
 
         const nameVal = input.value.trim().toLowerCase();
-        const match = getClientsSafe().find(c => String(c.name || '').trim().toLowerCase() === nameVal);
+        const matches = getClientsSafe().filter(c => String(c.name || '').trim().toLowerCase() === nameVal);
 
-        if (!match) {
+        if (!matches.length) {
             hiddenId.value = '';
             box.style.display = 'none';
             list.innerHTML = '';
             return;
         }
 
-        hiddenId.value = match.id;
+        hiddenId.value = matches[0].id;
         const platesMap = {};
-        (match.invoices || []).forEach(inv => {
-            const car = inv.carDetails || {};
-            const plate = String(car.plate || '').trim().toUpperCase();
-            if (plate && !platesMap[plate]) {
-                platesMap[plate] = {
-                    plate,
-                    vin: String(car.vin || '').trim().toUpperCase(),
-                    vehiculo: [car.year, car.make, car.model].filter(Boolean).join(' ').trim()
-                };
-            }
+        matches.forEach(match => {
+            (match.invoices || []).forEach(inv => {
+                const car = inv.carDetails || {};
+                const plate = String(car.plate || '').trim().toUpperCase();
+                if (plate && !platesMap[plate]) {
+                    platesMap[plate] = {
+                        plate,
+                        vin: String(car.vin || '').trim().toUpperCase(),
+                        vehiculo: [car.year, car.make, car.model].filter(Boolean).join(' ').trim()
+                    };
+                }
+            });
         });
 
-        const platesArr = Object.values(platesMap);
+        const platesArr = Object.values(platesMap).sort((a, b) => compareAZ(a.plate, b.plate));
         if (!platesArr.length) {
             box.style.display = 'none';
             list.innerHTML = '';
@@ -941,10 +998,13 @@
             document.body.appendChild(modal);
         }
 
+        const nextFolio = getNextInvoiceFolioSafe();
+
         modal.innerHTML = `
-            <div style="background:#081224; border:2px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:420px; color:#e0f2fe;">
+            <div style="background:#081224; border:2px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:430px; color:#e0f2fe;">
                 <h3 style="margin:0 0 8px 0; color:#38bdf8;">🧾 Convertir ${esc(orden.folio_inspeccion)} a Factura</h3>
                 <p style="font-size:12px; color:#cbd5e1; margin:0 0 12px 0;">
+                    Siguiente recibo del contador: <strong>${esc(nextFolio)}</strong><br>
                     Placa: <strong>${esc(orden.placa || 'N/A')}</strong> • Vehículo: <strong>${esc(orden.vehiculo || 'N/A')}</strong>
                 </p>
                 <label style="font-size:12px; color:#94a3b8; display:block; margin-bottom:4px;">Estado inicial de la factura:</label>
@@ -968,9 +1028,11 @@
         if (!orden) return;
 
         const status = document.getElementById('a2-convert-status')?.value || 'pending';
+        const nextFolio = getNextInvoiceFolioSafe();
         const draft = {
             orderId: orden.id,
             folio: orden.folio_inspeccion,
+            nextReceiptFolio: nextFolio,
             clienteId: orden.cliente_id,
             placa: orden.placa || '',
             vin: orden.vin || '',
@@ -979,19 +1041,42 @@
             status
         };
 
-        try { sessionStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify(draft)); } catch (e) {}
+        try {
+            sessionStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify(draft));
+            localStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify(draft));
+        } catch (e) {}
+        setPendingOrderForFolio(nextFolio, orden.id);
 
         const modal = document.getElementById('a2-convert-modal');
         if (modal) modal.style.display = 'none';
 
         hideAllApp2Screens();
-        if (orden.cliente_id && typeof window.startInvoiceForClient === 'function') {
-            await window.startInvoiceForClient(orden.cliente_id, status);
+        document.querySelectorAll('.screen').forEach(s => {
+            s.classList.remove('active');
+            s.style.display = '';
+        });
+
+        const clients = getClientsSafe();
+        const matchedClient = orden.cliente_id
+            ? clients.find(c => Number(c.id) === Number(orden.cliente_id))
+            : null;
+
+        if (matchedClient && typeof window.startInvoiceForClient === 'function') {
+            await window.startInvoiceForClient(matchedClient.id, status);
         } else if (typeof window.showScreen === 'function') {
             await window.showScreen('invoice-content');
+        } else {
+            const invScreen = document.getElementById('invoice-content');
+            if (invScreen) {
+                invScreen.classList.add('active');
+                invScreen.style.display = 'block';
+            }
         }
 
         setTimeout(() => {
+            const invNumEl = document.getElementById('invoiceNumberDisplay');
+            if (invNumEl) invNumEl.textContent = nextFolio;
+
             const setVal = (id, val) => {
                 const el = document.getElementById(id);
                 if (el && val) el.value = val;
@@ -1010,10 +1095,38 @@
             }
             const statusSelect = document.getElementById('invoice-status') || document.getElementById('payment-status');
             if (statusSelect) statusSelect.value = status === 'paid' ? 'Paid' : 'Pending';
-        }, 200);
+        }, 220);
 
-        await supabase.from(TABLES.ordenes).update({ estado: 'convertida' }).eq('id', ordenId);
+        // NO marcamos `convertida` aquí para no perderla si el usuario cancela o sale.
+        // Se marcará automáticamente cuando se guarde el recibo en Supabase.
     };
+
+    function bindReceiptConversionHook() {
+        if (window.__app2ConversionHookBound) return;
+        window.__app2ConversionHookBound = true;
+
+        const origGuardar = window.guardarReciboEnSupabase;
+        if (typeof origGuardar === 'function') {
+            window.guardarReciboEnSupabase = async function (invoiceData) {
+                const res = await origGuardar.apply(this, arguments);
+                try {
+                    const supabase = db();
+                    const draftRaw = sessionStorage.getItem(PENDING_DRAFT_KEY) || localStorage.getItem(PENDING_DRAFT_KEY);
+                    const draft = draftRaw ? JSON.parse(draftRaw) : null;
+                    const folioKey = `INV-${String(invoiceData?.id || '').padStart(4, '0')}`;
+                    const orderMap = getPendingOrderMap();
+                    const orderId = (draft && draft.orderId) || orderMap[folioKey] || null;
+
+                    if (supabase && orderId) {
+                        await supabase.from(TABLES.ordenes).update({ estado: 'convertida' }).eq('id', Number(orderId));
+                        sessionStorage.removeItem(PENDING_DRAFT_KEY);
+                        localStorage.removeItem(PENDING_DRAFT_KEY);
+                    }
+                } catch (e) {}
+                return res;
+            };
+        }
+    }
 
     window.openApp2ContabilidadScreen = async function () {
         ensureMenuButtonsAndScreens();
@@ -1212,7 +1325,6 @@
     window.app2CargarContabilidad = async function () {
         const supabase = db();
         const mes = document.getElementById('a2-conta-mes')?.value || getCurrentMonthKey();
-        const metaGanancia = parseFloat(document.getElementById('a2-meta-ganancia')?.value) || 0;
         const kpisEl = document.getElementById('a2-conta-kpis');
         const invEl = document.getElementById('a2-inventario-resumen');
         const listEl = document.getElementById('a2-movimientos-list');
@@ -1264,7 +1376,6 @@
         kpisEl.innerHTML = `
             <div class="a2-kpi-card"><div class="a2-kpi-label">Gastos fijos mes</div><div class="a2-kpi-val" style="color:#fde68a;">${money(fijos)}</div></div>
             <div class="a2-kpi-card"><div class="a2-kpi-label">Variables / costos</div><div class="a2-kpi-val">${money(variables)}</div></div>
-            <div class="a2-kpi-card"><div class="a2-kpi-label">Meta a generar</div><div class="a2-kpi-val" style="color:#4ade80;">${money(fijos + metaGanancia)}</div></div>
             <div class="a2-kpi-card"><div class="a2-kpi-label">Facturado / Ganancia</div><div class="a2-kpi-val">${money(facturado)} / <span style="color:#4ade80;">${money(gananciaMarcada)}</span></div></div>
             <div class="a2-kpi-card"><div class="a2-kpi-label">Créditos / Pendientes</div><div class="a2-kpi-val" style="color:#f87171;">${money(creditosPendientes)}</div></div>
         `;
@@ -1322,6 +1433,15 @@
         window.app2CargarHistorial();
     };
 
+    window.app2ToggleClienteGroup = function (clientKey) {
+        if (app2ExpandedClients.has(clientKey)) {
+            app2ExpandedClients.delete(clientKey);
+        } else {
+            app2ExpandedClients.add(clientKey);
+        }
+        window.app2CargarHistorial();
+    };
+
     window.app2ToggleHistorialCard = function (markKey) {
         if (app2ExpandedHistory.has(markKey)) {
             app2ExpandedHistory.delete(markKey);
@@ -1329,6 +1449,24 @@
             app2ExpandedHistory.add(markKey);
         }
         window.app2CargarHistorial();
+    };
+
+    window.app2EditarFacturaDesdeHistorial = function (clientId, invoiceId) {
+        const clients = getClientsSafe();
+        const client = clients.find(c => Number(c.id) === Number(clientId));
+        if (!client) return;
+        const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
+        if (!inv) return;
+
+        window.currentClient = client;
+        window.currentlyViewedInvoice = inv;
+        hideAllApp2Screens();
+
+        if (typeof window.editSavedInvoice === 'function') {
+            window.editSavedInvoice();
+        } else if (typeof window.viewSavedInvoice === 'function') {
+            window.viewSavedInvoice(inv, 'app2-historial-screen');
+        }
     };
 
     window.app2GuardarGananciaInline = function (markKey, inputId) {
@@ -1387,57 +1525,171 @@
         const totalGanancia = filtrados.reduce((s, r) => s + (r.profit || 0), 0);
         const marcadosCount = filtrados.filter(r => r.profit !== null).length;
 
+        // Agrupar clientes repetidos por nombre normalizado (A–Z)
+        const groupedClientsMap = {};
+        filtrados.forEach(r => {
+            const cKey = normalizeClientKey(r.client.name);
+            if (!groupedClientsMap[cKey]) {
+                groupedClientsMap[cKey] = {
+                    key: cKey,
+                    name: String(r.client.name || 'Sin cliente').trim(),
+                    totalFacturado: 0,
+                    totalGanancia: 0,
+                    items: []
+                };
+            }
+            groupedClientsMap[cKey].totalFacturado += r.total;
+            groupedClientsMap[cKey].totalGanancia += (r.profit || 0);
+            groupedClientsMap[cKey].items.push(r);
+        });
+
+        const groupedClients = Object.values(groupedClientsMap).sort((a, b) => compareAZ(a.name, b.name));
+
         sumEl.innerHTML = `
-            <div class="a2-kpi-card"><div class="a2-kpi-label">Recibos (${esc(formatMonthLabel(app2HistMonthFilter))})</div><div class="a2-kpi-val">${filtrados.length}</div></div>
-            <div class="a2-kpi-card"><div class="a2-kpi-label">Marcados con ganancia</div><div class="a2-kpi-val">${marcadosCount}</div></div>
+            <div class="a2-kpi-card"><div class="a2-kpi-label">Clientes (${esc(formatMonthLabel(app2HistMonthFilter))})</div><div class="a2-kpi-val">${groupedClients.length}</div></div>
+            <div class="a2-kpi-card"><div class="a2-kpi-label">Recibos / Marcados</div><div class="a2-kpi-val">${filtrados.length} / ${marcadosCount}</div></div>
             <div class="a2-kpi-card"><div class="a2-kpi-label">Total cobrado</div><div class="a2-kpi-val">${money(totalFacturado)}</div></div>
             <div class="a2-kpi-card"><div class="a2-kpi-label">Ganancia marcada</div><div class="a2-kpi-val" style="color:#4ade80;">${money(totalGanancia)}</div></div>
         `;
 
-        if (!filtrados.length) {
+        if (!groupedClients.length) {
             listEl.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:16px;">No hay recibos en este mes.</p>`;
             return;
         }
 
-        listEl.innerHTML = filtrados.map(r => {
-            const plate = r.inv.carDetails?.plate || 'SIN PLACA';
-            const folio = `INV-${String(r.inv.id).padStart(4, '0')}`;
-            const isOpen = app2ExpandedHistory.has(r.key);
-            const inputId = `a2-profit-${r.key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-            const veh = [r.inv.carDetails?.year, r.inv.carDetails?.make, r.inv.carDetails?.model].filter(Boolean).join(' ') || 'Vehículo';
-            const items = Array.isArray(r.inv.items) ? r.inv.items : [];
+        listEl.innerHTML = groupedClients.map(group => {
+            const isClientOpen = q.length > 0 || app2ExpandedClients.has(group.key);
+            const sortedPlates = group.items.slice().sort((a, b) => {
+                const pa = String(a.inv.carDetails?.plate || 'SIN PLACA');
+                const pb = String(b.inv.carDetails?.plate || 'SIN PLACA');
+                return compareAZ(pa, pb);
+            });
 
             return `
                 <div class="a2-panel" style="padding:10px 12px; margin-bottom:8px;">
-                    <div class="a2-hist-row" onclick="window.app2ToggleHistorialCard('${esc(r.key)}')">
+                    <div class="a2-hist-row" onclick="window.app2ToggleClienteGroup('${esc(group.key)}')">
                         <div>
-                            <strong style="color:#fff;">${esc(r.client.name)}</strong>
-                            <span style="margin-left:8px; color:#f87171; font-weight:bold;">[${esc(plate)}]</span>
+                            <strong style="color:#fff; font-size:14px;">👤 ${esc(group.name)}</strong>
+                            <span class="a2-pill" style="margin-left:8px;">${sortedPlates.length} placa(s)/recibo(s)</span>
                         </div>
-                        <span class="a2-pill">${isOpen ? 'Ocultar factura' : 'Ver factura / Ganancia'}</span>
+                        <div style="display:flex; gap:10px; align-items:center;">
+                            <strong style="color:#38bdf8;">${money(group.totalFacturado)}</strong>
+                            <span class="a2-pill">${isClientOpen ? 'Ocultar placas' : 'Ver placas'}</span>
+                        </div>
                     </div>
-                    ${isOpen ? `
-                        <div class="a2-hist-detail">
-                            <div style="color:#cbd5e1; margin-bottom:6px;">
-                                <strong>${folio}</strong> • ${esc(veh)} • Fecha: ${esc(r.inv.paidAt || r.inv.date || '')} • Total: <strong>${money(r.total)}</strong>
-                            </div>
-                            ${items.length ? `
-                                <table class="a2-table" style="margin-bottom:8px;">
-                                    <thead><tr><th>Concepto</th><th style="text-align:right;">Importe</th></tr></thead>
-                                    <tbody>${items.map(it => `<tr><td>${esc(it.desc || it.description || 'Servicio')}</td><td style="text-align:right;">${money(it.amount || it.price || 0)}</td></tr>`).join('')}</tbody>
-                                </table>
-                            ` : ''}
-                            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                <label for="${inputId}" style="color:#4ade80; font-weight:bold;">Ganancia ($):</label>
-                                <input id="${inputId}" type="number" step="0.01" min="0" class="cal-input" style="width:130px;" value="${r.profit !== null ? esc(r.profit) : ''}">
-                                <button type="button" class="btn-pay-action" onclick="window.app2GuardarGananciaInline('${esc(r.key)}', '${inputId}')">Guardar ganancia</button>
-                            </div>
+                    ${isClientOpen ? `
+                        <div style="margin-top:8px;">
+                            ${sortedPlates.map(r => {
+                                const plate = String(r.inv.carDetails?.plate || 'SIN PLACA').trim().toUpperCase();
+                                const folio = `INV-${String(r.inv.id).padStart(4, '0')}`;
+                                const isOpen = app2ExpandedHistory.has(r.key);
+                                const inputId = `a2-profit-${r.key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+                                const veh = [r.inv.carDetails?.year, r.inv.carDetails?.make, r.inv.carDetails?.model].filter(Boolean).join(' ') || 'Vehículo';
+                                const items = Array.isArray(r.inv.items) ? r.inv.items : [];
+
+                                return `
+                                    <div class="a2-plate-subrow">
+                                        <div class="a2-hist-row" onclick="window.app2ToggleHistorialCard('${esc(r.key)}')">
+                                            <div>
+                                                <strong style="color:#f87171;">[${esc(plate)}]</strong>
+                                                <span style="margin-left:8px; color:#cbd5e1; font-size:12px;">${esc(folio)}</span>
+                                                <span style="margin-left:8px; color:#4ade80; font-size:12px;">${r.profit !== null ? `Ganancia: ${money(r.profit)}` : ''}</span>
+                                            </div>
+                                            <span class="a2-pill">${isOpen ? 'Cerrar' : 'Ver / Editar'}</span>
+                                        </div>
+                                        ${isOpen ? `
+                                            <div class="a2-hist-detail">
+                                                <div style="color:#cbd5e1; margin-bottom:6px;">
+                                                    <strong>${folio}</strong> • ${esc(veh)} • Fecha: ${esc(r.inv.paidAt || r.inv.date || '')} • Total: <strong>${money(r.total)}</strong>
+                                                </div>
+                                                ${items.length ? `
+                                                    <table class="a2-table" style="margin-bottom:8px;">
+                                                        <thead><tr><th>Concepto</th><th style="text-align:right;">Importe</th></tr></thead>
+                                                        <tbody>${items.map(it => `<tr><td>${esc(it.desc || it.description || 'Servicio')}</td><td style="text-align:right;">${money(it.amount || it.price || 0)}</td></tr>`).join('')}</tbody>
+                                                    </table>
+                                                ` : ''}
+                                                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                                    <label for="${inputId}" style="color:#4ade80; font-weight:bold;">Ganancia ($):</label>
+                                                    <input id="${inputId}" type="number" step="0.01" min="0" class="cal-input" style="width:130px;" value="${r.profit !== null ? esc(r.profit) : ''}">
+                                                    <button type="button" class="btn-pay-action" onclick="window.app2GuardarGananciaInline('${esc(r.key)}', '${inputId}')">Guardar ganancia</button>
+                                                    <button type="button" class="btn-abonar-action" onclick="window.app2EditarFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">✏️ Editar factura</button>
+                                                </div>
+                                            </div>
+                                        ` : ''}
+                                    </div>
+                                `;
+                            }).join('')}
                         </div>
                     ` : ''}
                 </div>
             `;
         }).join('');
     };
+
+    // Ordenar Profits Received por Placa y Cliente (tomando referencia de factura)
+    window.app2OrdenarProfitsScreen = function () {
+        const listContainer = document.getElementById('profits-list-container');
+        if (!listContainer) return;
+
+        const clients = getClientsSafe();
+        const invLookup = {};
+        clients.forEach(c => {
+            (c.invoices || []).forEach(inv => {
+                invLookup[`${c.id}_${inv.id}`] = { client: c, inv };
+            });
+        });
+
+        const cards = Array.from(listContainer.querySelectorAll('.month-group-card'));
+        cards.forEach(card => {
+            const body = card.querySelector('.month-group-body');
+            if (!body) return;
+            const rows = Array.from(body.querySelectorAll('.month-work-row'));
+            if (!rows.length) return;
+
+            const enriched = rows.map(row => {
+                const txt = row.textContent || '';
+                const invMatch = txt.match(/INV-(\d+)/i);
+                const folioNum = invMatch ? parseInt(invMatch[1], 10) : null;
+                let found = null;
+                if (folioNum !== null) {
+                    found = Object.values(invLookup).find(x => Number(x.inv?.id) === folioNum) || null;
+                }
+                const plate = String(found?.inv?.carDetails?.plate || 'SIN PLACA').trim().toUpperCase();
+                const clientName = String(found?.client?.name || txt.split('—')[1]?.split('|')[0] || 'Cliente').trim();
+                const folioStr = found ? `INV-${String(found.inv.id).padStart(4, '0')}` : (invMatch ? invMatch[0].toUpperCase() : '');
+
+                const badge = row.querySelector('.a2-plate-client-tag');
+                if (!badge) {
+                    const firstDiv = row.querySelector('div');
+                    if (firstDiv) {
+                        const tag = document.createElement('span');
+                        tag.className = 'a2-plate-client-tag';
+                        tag.style.cssText = 'margin-left:8px; color:#f87171; font-weight:bold; font-size:11px;';
+                        tag.textContent = `[${plate}] • ${clientName}${folioStr ? ` (${folioStr})` : ''}`;
+                        firstDiv.appendChild(tag);
+                    }
+                }
+                return { row, plate, clientName };
+            });
+
+            enriched.sort((a, b) => compareAZ(a.plate, b.plate) || compareAZ(a.clientName, b.clientName));
+            enriched.forEach(x => body.appendChild(x.row));
+        });
+    };
+
+    function bindProfitsScreenHook() {
+        if (window.__app2ProfitsHookBound) return;
+        window.__app2ProfitsHookBound = true;
+
+        const origRenderProfits = window.renderProfitsScreen;
+        if (typeof origRenderProfits === 'function') {
+            window.renderProfitsScreen = function () {
+                const res = origRenderProfits.apply(this, arguments);
+                setTimeout(() => window.app2OrdenarProfitsScreen(), 0);
+                return res;
+            };
+        }
+    }
 
     window.app2SyncCalendarioDesdeSupabase = async function () {
         const supabase = db();
@@ -1476,10 +1728,14 @@
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
             ensureMenuButtonsAndScreens();
+            bindReceiptConversionHook();
+            bindProfitsScreenHook();
             window.app2SyncCalendarioDesdeSupabase();
         });
     } else {
         ensureMenuButtonsAndScreens();
+        bindReceiptConversionHook();
+        bindProfitsScreenHook();
         window.app2SyncCalendarioDesdeSupabase();
     }
 })();
