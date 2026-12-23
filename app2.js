@@ -1,12 +1,10 @@
 /* ============================================================================
-   ULTIMATE AUTO SERVICE — app2.js (Módulo Complementario)
-   - Flujo 1: Diagnóstico / Inspección y Piezas Externas (PDF / Foto)
-   - Flujo 2: Contabilidad Mensual con calendario, clasificación GASTO/COSTO
-             y FIJO/VARIABLE, edición/eliminación y control de pagos
-   - Flujo 3: Historial Interno Taller (Perfil cliente -> Carros -> Facturas)
-   - Ganancias dentro del visor al abrir el recibo + vista clara de archivos
-   - Edición de recibos funcional + botón "Move to Archive" visible al editar
-   - Retroceso funcional en Visor (← Back) y Editor (← Cancel & Back)
+   ULTIMATE AUTO SERVICE — app2.js (Módulo Complementario Corregido)
+   - Respeta pantallas, clases .screen.active, folios y flujo de app.js
+   - Retroceso limpio en Visor (← Back), Editor (← Cancel & Back) y Menú
+   - Flujo 1: Diagnóstico / Inspección y Piezas Externas (PDF / Foto / Cámara)
+   - Flujo 2: Contabilidad Mensual (2 hojas, GASTO/COSTO, FIJO/VARIABLE, pagos)
+   - Flujo 3: Historial Interno Taller (Cliente -> Placas -> Recibos + Ganancia)
    ============================================================================ */
 
 (function () {
@@ -39,63 +37,17 @@
     ];
 
     const EXPENSE_CATEGORIES = [
-        {
-            id: 'renta_taller',
-            label: 'Renta del taller',
-            naturaleza: 'GASTO',
-            frecuencia: 'FIJO',
-            guide: 'Renta mensual del local, estacionamiento del taller o depósito.'
-        },
-        {
-            id: 'servicios_basicos',
-            label: 'Luz, agua, gas e internet',
-            naturaleza: 'GASTO',
-            frecuencia: 'FIJO',
-            guide: 'Recibos mensuales de electricidad, agua, gas, teléfono e internet.'
-        },
-        {
-            id: 'otros_servicios',
-            label: 'Otros servicios',
-            naturaleza: 'GASTO',
-            frecuencia: 'VARIABLE',
-            guide: 'Recolección de basura, alarmas, software/suscripciones, limpieza o cuotas bancarias.'
-        },
-        {
-            id: 'seguros_licencias',
-            label: 'Seguros y licencias',
-            naturaleza: 'GASTO',
-            frecuencia: 'FIJO',
-            guide: 'Seguro de garage/taller, permisos municipales, licencias o renovación de placas.'
-        },
-        {
-            id: 'nomina_ayudantes',
-            label: 'Sueldos y salarios',
-            naturaleza: 'COSTO',
-            frecuencia: 'FIJO',
-            guide: 'Pagos a trabajadores, mecánicos, técnicos, ayudantes o personal operativo.'
-        },
-        {
-            id: 'piezas_materiales',
-            label: 'Piezas, filtros y consumibles',
-            naturaleza: 'COSTO',
-            frecuencia: 'VARIABLE',
-            guide: 'Filtros, aceites, trapos, solventes, tornillería o refacciones compradas.'
-        },
-        {
-            id: 'herramienta_equipo',
-            label: 'Herramienta y equipo',
-            naturaleza: 'COSTO',
-            frecuencia: 'VARIABLE',
-            guide: 'Scanner, dados, gatos, compresor o equipo.'
-        },
-        {
-            id: 'credito_proveedor',
-            label: 'Crédito / cuenta por pagar proveedor',
-            naturaleza: 'COSTO',
-            frecuencia: 'VARIABLE',
-            guide: 'Piezas o pedidos sacados a crédito en AutoZone, O’Reilly, Napa, etc.'
-        }
+        { id: 'renta_taller', label: 'Renta del taller', naturaleza: 'GASTO', frecuencia: 'FIJO', guide: 'Renta mensual del local, estacionamiento o depósito.' },
+        { id: 'servicios_basicos', label: 'Luz, agua, gas e internet', naturaleza: 'GASTO', frecuencia: 'FIJO', guide: 'Electricidad, agua, gas, teléfono e internet.' },
+        { id: 'otros_servicios', label: 'Otros servicios', naturaleza: 'GASTO', frecuencia: 'VARIABLE', guide: 'Basura, alarmas, software, limpieza o cuotas.' },
+        { id: 'seguros_licencias', label: 'Seguros y licencias', naturaleza: 'GASTO', frecuencia: 'FIJO', guide: 'Seguro de garage, permisos, licencias o placas.' },
+        { id: 'nomina_ayudantes', label: 'Sueldos y salarios', naturaleza: 'COSTO', frecuencia: 'FIJO', guide: 'Pagos a mecánicos, técnicos o ayudantes.' },
+        { id: 'piezas_materiales', label: 'Piezas, filtros y consumibles', naturaleza: 'COSTO', frecuencia: 'VARIABLE', guide: 'Filtros, aceites, trapos, solventes o refacciones.' },
+        { id: 'herramienta_equipo', label: 'Herramienta y equipo', naturaleza: 'COSTO', frecuencia: 'VARIABLE', guide: 'Scanner, dados, gatos, compresor o equipo.' },
+        { id: 'credito_proveedor', label: 'Crédito / cuenta por pagar proveedor', naturaleza: 'COSTO', frecuencia: 'VARIABLE', guide: 'Pedidos a crédito en tiendas de autopartes.' }
     ];
+
+    const APP2_SCREEN_IDS = ['app2-piezas-screen', 'app2-contabilidad-screen', 'app2-historial-screen'];
 
     let app2HistMonthFilter = 'ALL';
     let app2EditingMovId = null;
@@ -104,9 +56,8 @@
     let app2OrdenesCache = [];
     let app2ComprobantesCache = [];
     let app2ReturnScreen = 'main-menu';
-    let app2ActiveInvoiceCtx = null;
     let app2ViewerBackScreen = 'client-history-screen';
-    let app2SuppressCancelConfirm = false;
+    let app2ActiveInvoiceCtx = null;
 
     function db() {
         if (window.supabaseClient) return window.supabaseClient;
@@ -141,10 +92,7 @@
     }
 
     function normalizeClientKey(name) {
-        return String(name || 'Sin cliente')
-            .trim()
-            .toLowerCase()
-            .replace(/\s+/g, ' ');
+        return String(name || 'Sin cliente').trim().toLowerCase().replace(/\s+/g, ' ');
     }
 
     function normalizePlate(plate) {
@@ -198,9 +146,7 @@
 
     function getClientsSafe() {
         try {
-            if (typeof window.loadClients === 'function') {
-                return window.loadClients();
-            }
+            if (typeof window.loadClients === 'function') return window.loadClients();
         } catch (e) {}
         try {
             const raw = localStorage.getItem('ultimateAutoHauzClientsCache');
@@ -289,11 +235,7 @@
         if (t.includes('renta') || t.includes('alquiler') || t.includes('local')) return 'renta_taller';
         if (t.includes('luz') || t.includes('agua') || t.includes('gas') || t.includes('internet')) return 'servicios_basicos';
         if (t.includes('seguro') || t.includes('licencia') || t.includes('permiso')) return 'seguros_licencias';
-        if (
-            t.includes('sueldo') || t.includes('salario') || t.includes('trabajador') ||
-            t.includes('ayudante') || t.includes('nomina') || t.includes('nómina') ||
-            t.includes('mecanico') || t.includes('mecánico')
-        ) return 'nomina_ayudantes';
+        if (t.includes('sueldo') || t.includes('salario') || t.includes('trabajador') || t.includes('ayudante') || t.includes('nomina') || t.includes('nómina') || t.includes('mecanico') || t.includes('mecánico')) return 'nomina_ayudantes';
         if (t.includes('scanner') || t.includes('herramienta') || t.includes('gato') || t.includes('compresor')) return 'herramienta_equipo';
         if (t.includes('fiado') || t.includes('credito') || t.includes('crédito') || t.includes('pendiente')) return 'credito_proveedor';
         if (t.includes('filtro') || t.includes('aceite') || t.includes('pieza') || t.includes('freno')) return 'piezas_materiales';
@@ -323,219 +265,88 @@
         return t.startsWith('image/') || /\.(png|jpg|jpeg|webp|gif)(\?|$)/i.test(u);
     }
 
-    function hideAllApp2Screens() {
-        ['app2-piezas-screen', 'app2-contabilidad-screen', 'app2-historial-screen'].forEach(id => {
+    /* --- NAVEGACIÓN RESPETANDO .screen.active DE app.js --- */
+    function setActiveScreenClean(screenId) {
+        document.querySelectorAll('.screen').forEach(s => {
+            s.classList.remove('active');
+            s.style.removeProperty('display');
+        });
+        const target = document.getElementById(screenId);
+        if (target) {
+            target.classList.add('active');
+            if (APP2_SCREEN_IDS.includes(screenId)) {
+                target.style.display = 'block';
+            }
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openApp2Screen(screenId) {
+        app2ReturnScreen = screenId;
+        setActiveScreenClean(screenId);
+    }
+
+    window.app2BackToMenu = function () {
+        window.editingInvoiceId = null;
+        window.currentlyViewedInvoice = null;
+        app2ActiveInvoiceCtx = null;
+
+        APP2_SCREEN_IDS.forEach(id => {
             const el = document.getElementById(id);
             if (el) {
                 el.classList.remove('active');
                 el.style.display = 'none';
             }
         });
-    }
 
-    function hideViewerAndEditor() {
-        const viewerArea = document.getElementById('viewer-content-area');
-        if (viewerArea) viewerArea.style.display = 'none';
-        const viewerScreen = viewerArea ? viewerArea.closest('.screen') : null;
-        if (viewerScreen) {
-            viewerScreen.classList.remove('active');
-            viewerScreen.style.display = 'none';
-        }
-        const editorScreen = document.getElementById('invoice-content');
-        if (editorScreen) {
-            editorScreen.classList.remove('active');
-            editorScreen.style.display = 'none';
-        }
-    }
-
-    function showApp2Screen(screenId) {
-        app2ReturnScreen = screenId;
-        hideViewerAndEditor();
-        document.querySelectorAll('.screen').forEach(s => {
-            s.classList.remove('active');
-            s.style.display = 'none';
-        });
-        const target = document.getElementById(screenId);
-        if (target) {
-            target.classList.add('active');
-            target.style.display = 'block';
-        }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    function revealViewerContainer() {
-        const viewerArea = document.getElementById('viewer-content-area');
-        if (!viewerArea) return null;
-        const screenEl = viewerArea.closest('.screen');
-        document.querySelectorAll('.screen').forEach(s => {
-            if (s !== screenEl) {
-                s.classList.remove('active');
-                s.style.display = 'none';
-            }
-        });
-        if (screenEl) {
-            screenEl.classList.add('active');
-            screenEl.style.display = 'block';
-        }
-        viewerArea.style.display = 'block';
-        return screenEl;
-    }
-
-    function syncArchiveButtonForEditing() {
-        const archiveBtn = document.getElementById('archive-invoice-btn');
-        if (!archiveBtn) return;
-        const hasEditId = window.editingInvoiceId !== null && window.editingInvoiceId !== undefined;
-        const hasClient = Boolean(window.currentClient && window.currentClient.id);
-        archiveBtn.style.display = (hasEditId && hasClient) ? 'inline-block' : 'none';
-    }
-
-    function populateInvoiceEditorFromData(inv, client) {
-        if (!inv) return;
-        const setVal = (id, v) => {
-            const el = document.getElementById(id);
-            if (el) {
-                el.value = v || '';
-                el.disabled = false;
-                el.readOnly = false;
-            }
-        };
-
-        const folioEl = document.getElementById('invoiceNumberDisplay');
-        if (folioEl) {
-            const prefix = inv.docMode === 'inspection' ? 'INS-' : 'INV-';
-            folioEl.textContent = prefix + String(inv.id || 0).padStart(4, '0');
-        }
-        if (inv.date) setVal('currentDateInput', inv.date);
-
-        const det = inv.carDetails || {};
-        setVal('car-year', det.year || '');
-        setVal('car-make', det.make || '');
-        setVal('car-model', det.model || '');
-        setVal('car-mileage', det.mileage || '');
-        setVal('car-plate', det.plate || '');
-        setVal('car-vin', det.vin || '');
-        setVal('customer-name', inv.customerName || client?.name || '');
-        setVal('customer-phone', inv.customerPhone || client?.phone || '');
-        setVal('customer-license', inv.customerLicense || '');
-
-        const wBox = document.getElementById('warranty-warranted');
-        const nwBox = document.getElementById('warranty-not-warranted');
-        if (wBox) { wBox.disabled = false; wBox.checked = inv.warranty === 'Warranted'; }
-        if (nwBox) { nwBox.disabled = false; nwBox.checked = inv.warranty === 'Not Warranted'; }
-
-        const tbody = document.querySelector('#itemsTable tbody');
-        if (tbody && Array.isArray(inv.items) && inv.items.length > 0 && tbody.children.length === 0) {
-            tbody.innerHTML = '';
-            inv.items.forEach((item, idx) => {
-                const costNum = parseFloat(String(item.cost || '0').replace(/[^0-9.-]+/g, '')) || 0;
-                const tr = document.createElement('tr');
-                tr.setAttribute('data-total', costNum.toFixed(2));
-                tr.setAttribute('data-taxable', item.taxable ? 'true' : 'false');
-                tr.innerHTML = `
-                    <td class="text-center">${idx + 1}</td>
-                    <td class="item-desc-cell" data-raw-desc="${esc(item.description || '')}">
-                        <div class="editable-desc-area" contenteditable="true" spellcheck="false">${esc(item.description || '').replace(/\n/g, '<br>')}</div>
-                        ${item.taxable ? ' <span class="inline-tax-badge" style="font-size:10px; color:#007bff; font-weight:bold;">[TAX]</span>' : ''}
-                    </td>
-                    <td class="text-right">
-                        <span class="print-only-price">${money(costNum)}</span>
-                        <input type="number" class="inline-price-input no-print" step="0.01" min="0" value="${costNum.toFixed(2)}" oninput="window.updateRowPriceInline && window.updateRowPriceInline(this)">
-                    </td>
-                    <td class="text-center no-print"><span class="delete-btn" onclick="window.deleteItem && window.deleteItem(this)">X</span></td>
-                `;
-                tbody.appendChild(tr);
-            });
-            if (typeof window.calculateTotals === 'function') {
-                window.calculateTotals();
-            }
-        }
-    }
-
-    /* --- NAVEGACIÓN / RETROCESO SEGURO --- */
-    window.app2BackToMenu = function () {
-        window.editingInvoiceId = null;
-        app2ActiveInvoiceCtx = null;
-        hideAllApp2Screens();
-        hideViewerAndEditor();
-        document.querySelectorAll('.screen').forEach(s => {
-            s.classList.remove('active');
-            s.style.display = '';
-        });
         if (typeof window.showScreen === 'function') {
             window.showScreen('main-menu');
         } else {
-            const menu = document.getElementById('main-menu');
-            if (menu) menu.classList.add('active');
+            setActiveScreenClean('main-menu');
         }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     window.app2RetrocederDesdeVisor = function () {
         const target = app2ViewerBackScreen || app2ReturnScreen || 'client-history-screen';
         window.currentlyViewedInvoice = null;
         app2ActiveInvoiceCtx = null;
-        hideViewerAndEditor();
 
-        if (target && target.startsWith('app2-')) {
-            showApp2Screen(target);
+        if (APP2_SCREEN_IDS.includes(target)) {
+            openApp2Screen(target);
             if (target === 'app2-historial-screen') window.app2CargarHistorial();
             if (target === 'app2-piezas-screen') window.app2CargarOrdenes();
             if (target === 'app2-contabilidad-screen') window.app2CargarContabilidad();
             return;
         }
 
-        hideAllApp2Screens();
-        document.querySelectorAll('.screen').forEach(s => {
-            s.classList.remove('active');
-            s.style.display = 'none';
-        });
-
-        const dest = document.getElementById(target) || document.getElementById('client-history-screen') || document.getElementById('main-menu');
-        if (dest) {
-            dest.classList.add('active');
-            dest.style.display = 'block';
-            if (dest.id === 'client-history-screen' && typeof window.renderClientHistory === 'function') {
-                window.renderClientHistory();
-            }
+        if (typeof window.showScreen === 'function') {
+            window.showScreen(target);
+        } else {
+            setActiveScreenClean(target);
         }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     window.app2RetrocederDesdeEditor = function (skipConfirm) {
-        if (!skipConfirm && !app2SuppressCancelConfirm) {
+        if (!skipConfirm) {
             const ok = confirm('Are you sure you want to cancel? All unsaved data will be lost.');
             if (!ok) return;
         }
         window.editingInvoiceId = null;
-        hideViewerAndEditor();
-
-        if (app2ActiveInvoiceCtx && app2ReturnScreen === 'app2-historial-screen') {
-            app2ActiveInvoiceCtx = null;
-            showApp2Screen('app2-historial-screen');
-            window.app2CargarHistorial();
-            return;
-        }
-
         app2ActiveInvoiceCtx = null;
-        if (app2ReturnScreen && app2ReturnScreen.startsWith('app2-')) {
-            showApp2Screen(app2ReturnScreen);
+
+        if (APP2_SCREEN_IDS.includes(app2ReturnScreen)) {
+            openApp2Screen(app2ReturnScreen);
+            if (app2ReturnScreen === 'app2-historial-screen') window.app2CargarHistorial();
+            if (app2ReturnScreen === 'app2-piezas-screen') window.app2CargarOrdenes();
+            if (app2ReturnScreen === 'app2-contabilidad-screen') window.app2CargarContabilidad();
             return;
         }
 
-        hideAllApp2Screens();
-        document.querySelectorAll('.screen').forEach(s => {
-            s.classList.remove('active');
-            s.style.display = 'none';
-        });
-        const hist = document.getElementById('client-history-screen') || document.getElementById('main-menu');
-        if (hist) {
-            hist.classList.add('active');
-            hist.style.display = 'block';
-            if (hist.id === 'client-history-screen' && typeof window.renderClientHistory === 'function') {
-                window.renderClientHistory();
-            }
+        if (typeof window.cancelInvoice === 'function') {
+            window.cancelInvoice();
+        } else if (typeof window.showScreen === 'function') {
+            window.showScreen('main-menu');
         }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     function injectApp2Styles() {
@@ -543,7 +354,6 @@
         const style = document.createElement('style');
         style.id = 'app2-inspection-styles';
         style.textContent = `
-            .invoice-box, .app-container, #app-container { max-width: 1360px !important; }
             .a2-panel {
                 background: #081224;
                 border: 1px solid #0284c7;
@@ -559,23 +369,13 @@
                 padding: 14px;
                 display: grid;
                 grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-                gap: 0;
+                gap: 12px;
             }
             .a2-book-sheet {
                 background: #081429;
                 padding: 16px;
                 border-radius: 10px;
-            }
-            .a2-book-sheet + .a2-book-sheet {
-                border-left: 3px dashed rgba(56, 189, 248, 0.45);
-            }
-            @media (max-width: 820px) {
-                .a2-book-sheet + .a2-book-sheet {
-                    border-left: none;
-                    border-top: 3px dashed rgba(56, 189, 248, 0.45);
-                    margin-top: 12px;
-                    padding-top: 16px;
-                }
+                border: 1px solid #163252;
             }
             .a2-cal-bar {
                 display: flex;
@@ -597,164 +397,59 @@
                 color: #bae6fd;
                 margin-bottom: 10px;
             }
-            .a2-grid-2 {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-                gap: 10px;
-            }
-            .a2-kpi-grid {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
-                gap: 10px;
-                margin-bottom: 14px;
-            }
-            .a2-kpi-card {
-                background: #040811;
-                border: 1px solid #163252;
-                border-radius: 8px;
-                padding: 10px 12px;
-            }
+            .a2-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+            .a2-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; margin-bottom: 14px; }
+            .a2-kpi-card { background: #040811; border: 1px solid #163252; border-radius: 8px; padding: 10px 12px; }
             .a2-kpi-label { font-size: 11px; color: #94a3b8; text-transform: uppercase; }
             .a2-kpi-val { font-size: 15px; font-weight: bold; color: #38bdf8; margin-top: 3px; }
             .a2-pill {
-                display: inline-block;
-                padding: 2px 8px;
-                border-radius: 999px;
-                font-size: 10px;
-                font-weight: bold;
-                border: 1px solid #0284c7;
-                background: rgba(0, 212, 255, 0.14);
-                color: #7dd3fc;
+                display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: bold;
+                border: 1px solid #0284c7; background: rgba(0, 212, 255, 0.14); color: #7dd3fc;
             }
             .a2-pill-fixed { border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); color: #fde68a; }
             .a2-pill-var { border-color: #38bdf8; background: rgba(56, 189, 248, 0.14); color: #bae6fd; }
             .a2-month-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
             .a2-month-btn {
-                background: #040811;
-                color: #bae6fd;
-                border: 1px solid #1e3a5f;
-                border-radius: 8px;
-                padding: 6px 10px;
-                font-size: 11px;
-                font-weight: bold;
-                cursor: pointer;
+                background: #040811; color: #bae6fd; border: 1px solid #1e3a5f; border-radius: 8px;
+                padding: 6px 10px; font-size: 11px; font-weight: bold; cursor: pointer;
             }
             .a2-month-btn.active { background: #0284c7; color: #fff; border-color: #38bdf8; }
             .a2-plate-btn {
-                background: #0f172a;
-                color: #f87171;
-                border: 1px solid #f87171;
-                border-radius: 6px;
-                padding: 5px 10px;
-                font-size: 11px;
-                font-weight: bold;
-                cursor: pointer;
-                margin: 3px 4px 0 0;
+                background: #0f172a; color: #f87171; border: 1px solid #f87171; border-radius: 6px;
+                padding: 5px 10px; font-size: 11px; font-weight: bold; cursor: pointer; margin: 3px 4px 0 0;
             }
             .a2-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
             .a2-table th, .a2-table td { border: 1px solid #163252; padding: 6px 8px; text-align: left; }
             .a2-table th { background: #040811; color: #38bdf8; font-size: 11px; }
             .a2-btn-sm { padding: 5px 9px; font-size: 11px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; font-weight: bold; }
             .a2-client-btn {
-                width: 100%;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 10px;
-                background: #071933;
-                color: #fff;
-                border: 1px solid #0ea5e9;
-                border-radius: 9px;
-                padding: 11px 14px;
-                font-size: 13px;
-                font-weight: bold;
-                cursor: pointer;
-                text-align: left;
+                width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+                background: #071933; color: #fff; border: 1px solid #0ea5e9; border-radius: 9px;
+                padding: 11px 14px; font-size: 13px; font-weight: bold; cursor: pointer; text-align: left;
             }
             .a2-client-btn:hover, .a2-client-btn.open { background: #0c2a52; border-color: #38bdf8; }
             .a2-plate-toggle-btn {
-                width: 100%;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 8px;
-                background: #040811;
-                color: #f87171;
-                border: 1px solid #334155;
-                border-radius: 8px;
-                padding: 9px 12px;
-                font-size: 12px;
-                font-weight: bold;
-                cursor: pointer;
-                margin-top: 7px;
-                text-align: left;
+                width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+                background: #040811; color: #f87171; border: 1px solid #334155; border-radius: 8px;
+                padding: 9px 12px; font-size: 12px; font-weight: bold; cursor: pointer; margin-top: 7px; text-align: left;
             }
             .a2-plate-toggle-btn:hover, .a2-plate-toggle-btn.open { border-color: #f87171; background: #0d1526; }
-            .a2-inv-card {
-                background: #071326;
-                border: 1px solid #1e3a5f;
-                border-radius: 8px;
-                padding: 10px 12px;
-                margin-top: 7px;
-                font-size: 12px;
-            }
-            .a2-attach-box {
-                background: #081224;
-                border: 1px solid #1e3a5f;
-                border-radius: 8px;
-                padding: 12px;
-                color: #e0f2fe;
-                margin-top: 12px;
-            }
-            .a2-attach-thumb {
-                max-width: 100%;
-                max-height: 240px;
-                border-radius: 6px;
-                border: 1px solid #38bdf8;
-                display: block;
-                margin-top: 8px;
-            }
-            .a2-pdf-preview {
-                width: 100%;
-                height: 320px;
-                border: 1px solid #38bdf8;
-                border-radius: 6px;
-                margin-top: 8px;
-                background: #0f172a;
-            }
+            .a2-inv-card { background: #071326; border: 1px solid #1e3a5f; border-radius: 8px; padding: 10px 12px; margin-top: 7px; font-size: 12px; }
+            .a2-attach-box { background: #081224; border: 1px solid #1e3a5f; border-radius: 8px; padding: 12px; color: #e0f2fe; margin-top: 12px; }
+            .a2-attach-thumb { max-width: 100%; max-height: 240px; border-radius: 6px; border: 1px solid #38bdf8; display: block; margin-top: 8px; }
+            .a2-pdf-preview { width: 100%; height: 320px; border: 1px solid #38bdf8; border-radius: 6px; margin-top: 8px; background: #0f172a; }
             .a2-file-chip {
-                display: inline-flex;
-                align-items: center;
-                gap: 5px;
-                background: rgba(56, 189, 248, 0.14);
-                border: 1px solid #0284c7;
-                color: #7dd3fc;
-                border-radius: 6px;
-                padding: 3px 8px;
-                font-size: 11px;
-                font-weight: bold;
-                text-decoration: none;
+                display: inline-flex; align-items: center; gap: 5px; background: rgba(56, 189, 248, 0.14);
+                border: 1px solid #0284c7; color: #7dd3fc; border-radius: 6px; padding: 3px 8px;
+                font-size: 11px; font-weight: bold; text-decoration: none;
             }
-            .a2-file-chip:hover { background: rgba(56, 189, 248, 0.28); }
             .a2-profit-modal-backdrop {
-                position: fixed;
-                inset: 0;
-                background: rgba(2, 6, 23, 0.85);
-                z-index: 12800;
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                padding: 16px;
+                position: fixed; inset: 0; background: rgba(2, 6, 23, 0.85); z-index: 12800;
+                display: flex; justify-content: center; align-items: center; padding: 16px;
             }
             .a2-profit-modal-card {
-                background: #ffffff;
-                color: #0f172a;
-                border-radius: 10px;
-                width: 100%;
-                max-width: 460px;
-                padding: 20px;
-                box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-                border-top: 5px solid #16a34a;
+                background: #081224; color: #e0f2fe; border: 1px solid #22c55e; border-radius: 12px;
+                width: 100%; max-width: 460px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
             }
         `;
         document.head.appendChild(style);
@@ -769,7 +464,6 @@
             btnPiezas.type = 'button';
             btnPiezas.id = 'btn-app2-piezas';
             btnPiezas.className = 'menu-button';
-            btnPiezas.style.backgroundColor = '#0f766e';
             btnPiezas.innerHTML = '🛠️ Diagnóstico & Piezas (PDF/Foto)';
             btnPiezas.onclick = () => window.openApp2PiezasScreen();
             menuGrid.appendChild(btnPiezas);
@@ -778,7 +472,6 @@
             btnConta.type = 'button';
             btnConta.id = 'btn-app2-contabilidad';
             btnConta.className = 'menu-button';
-            btnConta.style.backgroundColor = '#1d4ed8';
             btnConta.innerHTML = '📊 Contabilidad Mensual';
             btnConta.onclick = () => window.openApp2ContabilidadScreen();
             menuGrid.appendChild(btnConta);
@@ -787,7 +480,6 @@
             btnHist.type = 'button';
             btnHist.id = 'btn-app2-historial';
             btnHist.className = 'menu-button';
-            btnHist.style.backgroundColor = '#334155';
             btnHist.innerHTML = '🔐 Historial Interno Taller';
             btnHist.onclick = () => window.openApp2HistorialScreen();
             menuGrid.appendChild(btnHist);
@@ -800,36 +492,31 @@
             const sec = document.createElement('div');
             sec.id = 'app2-piezas-screen';
             sec.className = 'screen';
-            sec.style.display = 'none';
             sec.innerHTML = `
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🛠️ Diagnóstico y Piezas Externas (Factura PDF / Foto)</h2>
                 <div class="a2-section-guide">
-                    Flujo: 1) Crea inspección pendiente (con o sin cliente registrado). 2) Sube PDF o toma foto de la factura de piezas. 3) Al convertir a factura, el ticket al cliente queda limpio y los archivos aparecen al abrir la factura.
+                    1) Crea inspección pendiente. 2) Sube PDF o toma foto de la factura de piezas. 3) Convierte a factura normal cuando esté lista.
                 </div>
-
                 <div class="a2-panel">
                     <h3 style="margin-bottom:10px; font-size:14px; color:#38bdf8;">+ Nueva orden de inspección / pedido de pieza</h3>
                     <div class="a2-grid-2" style="margin-bottom:8px;">
                         <div>
-                            <input type="text" id="a2-orden-cliente-input" list="a2-clientes-datalist" class="cal-input" style="width:100%;" placeholder="Cliente (escribe o selecciona de la lista)..." oninput="window.app2OnClienteInputChange()">
+                            <input type="text" id="a2-orden-cliente-input" list="a2-clientes-datalist" class="cal-input" style="width:100%;" placeholder="Cliente..." oninput="window.app2OnClienteInputChange()">
                             <datalist id="a2-clientes-datalist"></datalist>
                             <input type="hidden" id="a2-orden-cliente-id" value="">
                         </div>
                         <input type="text" id="a2-orden-placa" class="cal-input" placeholder="Placa (ej. XYZ123)">
-                        <input type="text" id="a2-orden-vin" class="cal-input" placeholder="VIN (se llena solo al elegir placa)">
+                        <input type="text" id="a2-orden-vin" class="cal-input" placeholder="VIN">
                         <input type="text" id="a2-orden-vehiculo" class="cal-input" placeholder="Vehículo (ej. 2012 Camry)">
                         <input type="text" id="a2-orden-proveedor" class="cal-input" placeholder="Proveedor (ej. AutoZone)">
                         <input type="number" id="a2-orden-cantidad-pieza" class="cal-input" step="0.01" placeholder="Cantidad / gasto pieza ($)">
                     </div>
-
                     <div id="a2-cliente-placas-box" style="display:none; margin-bottom:10px; padding:8px; background:#040811; border:1px solid #1e3a5f; border-radius:8px;">
-                        <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">Placas registradas de este cliente:</div>
+                        <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">Placas registradas:</div>
                         <div id="a2-cliente-placas-list"></div>
                     </div>
-
                     <textarea id="a2-orden-notas" rows="2" class="cal-input" style="width:100%; margin-bottom:8px;" placeholder="Diagnóstico, filtros o piezas solicitadas..."></textarea>
-
                     <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
                         <label style="font-size:12px; color:#bae6fd; background:#040811; border:1px solid #1e3a5f; padding:6px 10px; border-radius:6px;">
                             📎 Subir PDF/Imagen:
@@ -840,12 +527,9 @@
                             <input type="file" id="a2-orden-camera" accept="image/*" capture="environment" style="display:none;" onchange="window.app2ShowCameraSelected('a2-orden-camera', 'a2-orden-cam-status')">
                         </label>
                         <span id="a2-orden-cam-status" style="font-size:11px; color:#4ade80;"></span>
-                        <button type="button" onclick="window.app2CrearOrdenDiagnostico()" style="background:#059669; color:#fff; border:1px solid #34d399; padding:9px 16px; border-radius:6px; font-weight:bold;">
-                            💾 Guardar Inspección Pendiente
-                        </button>
+                        <button type="button" onclick="window.app2CrearOrdenDiagnostico()" style="background:#059669; color:#fff; border:1px solid #34d399; padding:9px 16px; border-radius:6px; font-weight:bold;">💾 Guardar Inspección Pendiente</button>
                     </div>
                 </div>
-
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                     <h3 style="font-size:14px; color:#e0f2fe;">Órdenes de inspección / gasto acumulado</h3>
                     <select id="a2-filtro-estado" class="cal-input" onchange="window.app2CargarOrdenes()">
@@ -865,20 +549,16 @@
             const sec = document.createElement('div');
             sec.id = 'app2-contabilidad-screen';
             sec.className = 'screen';
-            sec.style.display = 'none';
             sec.innerHTML = `
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin:0 0 10px 0;">📊 Contabilidad Mensual</h2>
-
                 <div class="a2-cal-bar">
                     <button type="button" class="a2-month-btn" onclick="window.app2StepMonth(-1)">◀ Mes anterior</button>
                     <input type="month" id="a2-conta-mes" class="cal-input" value="${getCurrentMonthKey()}" onchange="window.app2CargarContabilidad()">
                     <button type="button" class="a2-month-btn" onclick="window.app2StepMonth(1)">Mes siguiente ▶</button>
                     <div id="a2-conta-quick-months" class="a2-month-tabs" style="margin:0;"></div>
                 </div>
-
                 <div id="a2-conta-kpis" class="a2-kpi-grid"></div>
-
                 <div class="a2-book-frame">
                     <div class="a2-book-sheet">
                         <h3 id="a2-form-mov-title" style="margin:0 0 8px 0; font-size:14px; color:#38bdf8;">📖 Hoja 1 — Registro y Clasificador</h3>
@@ -888,7 +568,6 @@
                         </div>
                         <div id="a2-helper-result" class="a2-section-guide">Escribe qué pagaste para detectar <strong>GASTO o COSTO</strong> y <strong>FIJO o VARIABLE</strong>.</div>
                         <div id="a2-categoria-guide" class="a2-section-guide"></div>
-
                         <div class="a2-grid-2" style="margin-bottom:8px;">
                             <input type="date" id="a2-mov-fecha" class="cal-input" value="${getTodayDate()}">
                             <select id="a2-mov-categoria" class="cal-input" onchange="window.app2ActualizarGuiaCategoria()"></select>
@@ -906,7 +585,6 @@
                             <button type="button" id="a2-btn-cancelar-edit" onclick="window.app2LimpiarFormContabilidad()" style="display:none; background:#475569; color:#fff; border:1px solid #94a3b8; padding:9px 14px; border-radius:6px; font-weight:bold;">Cancelar edición</button>
                         </div>
                     </div>
-
                     <div class="a2-book-sheet">
                         <h3 style="margin:0 0 8px 0; font-size:14px; color:#38bdf8;">📘 Hoja 2 — Control y Movimientos</h3>
                         <div id="a2-inventario-resumen" style="margin-bottom:12px;"></div>
@@ -923,13 +601,10 @@
             const sec = document.createElement('div');
             sec.id = 'app2-historial-screen';
             sec.className = 'screen';
-            sec.style.display = 'none';
             sec.innerHTML = `
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🔐 Historial Interno Taller (Control de Ganancias)</h2>
-                <div class="a2-section-guide">
-                    Busca un cliente, toca su botón para ver sus placas y abre el recibo para ver los archivos y registrar la ganancia ahí mismo.
-                </div>
+                <div class="a2-section-guide">Busca un cliente, toca su botón para ver sus placas y abre el recibo para ver archivos y registrar ganancia.</div>
                 <div id="a2-hist-profit-summary" class="a2-kpi-grid"></div>
                 <div id="a2-hist-month-tabs" class="a2-month-tabs"></div>
                 <div class="a2-grid-2" style="margin-bottom:12px;">
@@ -945,28 +620,14 @@
     async function uploadComprobanteFile(ordenId, file) {
         const supabase = db();
         if (!supabase || !file) return { path: null, url: null, type: null };
-
         const safeName = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
         const archivoPath = `orden_${ordenId}/${Date.now()}_${safeName}`;
         const tipoArchivo = file.type || (safeName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
 
-        const { error: upErr } = await supabase.storage
-            .from(STORAGE_BUCKET)
-            .upload(archivoPath, file, { upsert: true, contentType: tipoArchivo });
+        const { error: upErr } = await supabase.storage.from(STORAGE_BUCKET).upload(archivoPath, file, { upsert: true, contentType: tipoArchivo });
+        if (upErr) return { path: null, url: null, type: tipoArchivo, error: upErr.message };
 
-        if (upErr) {
-            return {
-                path: null,
-                url: null,
-                type: tipoArchivo,
-                error: `${upErr.message} (Verifica las políticas RLS del bucket "${STORAGE_BUCKET}" en Supabase Storage)`
-            };
-        }
-
-        const { data: signed } = await supabase.storage
-            .from(STORAGE_BUCKET)
-            .createSignedUrl(archivoPath, 60 * 60 * 24 * 365);
-
+        const { data: signed } = await supabase.storage.from(STORAGE_BUCKET).createSignedUrl(archivoPath, 60 * 60 * 24 * 365);
         const { data: pub } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(archivoPath);
         return { path: archivoPath, url: signed?.signedUrl || pub?.publicUrl || null, type: tipoArchivo };
     }
@@ -974,9 +635,7 @@
     async function resolveComprobanteUrl(comp) {
         const supabase = db();
         if (comp?.archivo_path && supabase) {
-            const { data: signed, error } = await supabase.storage
-                .from(STORAGE_BUCKET)
-                .createSignedUrl(comp.archivo_path, 60 * 60 * 24 * 7);
+            const { data: signed, error } = await supabase.storage.from(STORAGE_BUCKET).createSignedUrl(comp.archivo_path, 60 * 60 * 24 * 7);
             if (!error && signed?.signedUrl) return signed.signedUrl;
         }
         return comp?.archivo_url || '';
@@ -985,36 +644,22 @@
     function renderAttachmentPreview(c) {
         const url = c.resolvedUrl || c.archivo_url || '';
         const name = getFileDisplayName(c.archivo_path, c.numero_factura_proveedor ? `Factura_${c.numero_factura_proveedor}` : 'Archivo');
-        const pdf = isPdfFile(c.tipo_archivo, c.archivo_path || url);
-        const img = isImageFile(c.tipo_archivo, c.archivo_path || url);
-
         if (!url) return '';
-        if (img) {
-            return `
-                <div style="margin-top:6px;">
-                    <a href="${esc(url)}" target="_blank" rel="noopener" class="a2-file-chip">🖼️ ${esc(name)} ↗</a>
-                    <img src="${esc(url)}" alt="${esc(name)}" class="a2-attach-thumb">
-                </div>
-            `;
+        if (isImageFile(c.tipo_archivo, c.archivo_path || url)) {
+            return `<div style="margin-top:6px;"><a href="${esc(url)}" target="_blank" rel="noopener" class="a2-file-chip">🖼️ ${esc(name)} ↗</a><img src="${esc(url)}" alt="${esc(name)}" class="a2-attach-thumb"></div>`;
         }
-        if (pdf) {
-            return `
-                <div style="margin-top:6px;">
-                    <a href="${esc(url)}" target="_blank" rel="noopener" class="a2-file-chip">📄 ${esc(name)} (Abrir PDF) ↗</a>
-                    <iframe src="${esc(url)}" title="${esc(name)}" class="a2-pdf-preview"></iframe>
-                </div>
-            `;
+        if (isPdfFile(c.tipo_archivo, c.archivo_path || url)) {
+            return `<div style="margin-top:6px;"><a href="${esc(url)}" target="_blank" rel="noopener" class="a2-file-chip">📄 ${esc(name)} (Abrir PDF) ↗</a><iframe src="${esc(url)}" title="${esc(name)}" class="a2-pdf-preview"></iframe></div>`;
         }
         return `<div style="margin-top:6px;"><a href="${esc(url)}" target="_blank" rel="noopener" class="a2-file-chip">📎 ${esc(name)} ↗</a></div>`;
     }
 
-    /* --- MODAL DE GANANCIAS (DENTRO DEL RECIBO) --- */
+    /* --- MODAL DE GANANCIAS --- */
     window.app2AbrirModalGanancia = function (clientId, invoiceId, totalLabel) {
         injectApp2Styles();
         const markKey = `${clientId}_${invoiceId}`;
-        const marks = getProfitMarks();
-        const existing = marks[markKey] !== undefined ? Number(marks[markKey]) : '';
-        app2ActiveInvoiceCtx = { clientId: Number(clientId), invoiceId: Number(invoiceId), markKey };
+        const existing = getProfitMarks()[markKey];
+        app2ActiveInvoiceCtx = { clientId: Number(clientId) || clientId, invoiceId: Number(invoiceId) || invoiceId, markKey };
 
         let modal = document.getElementById('a2-profit-modal');
         if (!modal) {
@@ -1028,17 +673,15 @@
         modal.innerHTML = `
             <div class="a2-profit-modal-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                    <h3 style="margin:0; font-size:16px; color:#0f172a;">💰 Registrar Ganancia — ${esc(folio)}</h3>
-                    <button type="button" onclick="window.app2CerrarModalGanancia()" style="background:none; border:none; font-size:18px; cursor:pointer; color:#475569;">✕</button>
+                    <h3 style="margin:0; font-size:16px; color:#4ade80;">💰 Registrar Ganancia — ${esc(folio)}</h3>
+                    <button type="button" onclick="window.app2CerrarModalGanancia()" style="background:none; border:none; font-size:18px; cursor:pointer; color:#94a3b8;">✕</button>
                 </div>
-                <div style="font-size:13px; color:#334155; margin-bottom:12px;">
-                    Total cobrado en recibo: <strong>${esc(totalLabel || '$0.00')}</strong>
-                </div>
-                <label style="display:block; font-size:12px; font-weight:bold; color:#0f172a; margin-bottom:4px;">Ganancia neta ($)</label>
-                <input id="a2-modal-profit-input" type="number" step="0.01" min="0" value="${existing !== '' ? existing.toFixed(2) : ''}" placeholder="0.00" style="width:100%; padding:10px; border:1px solid #94a3b8; border-radius:6px; font-size:15px; margin-bottom:14px; color:#0f172a; background:#f8fafc;">
+                <div style="font-size:13px; color:#cbd5e1; margin-bottom:12px;">Total cobrado: <strong>${esc(totalLabel || '$0.00')}</strong></div>
+                <label style="display:block; font-size:12px; font-weight:bold; color:#7dd3fc; margin-bottom:4px;">Ganancia neta ($)</label>
+                <input id="a2-modal-profit-input" type="number" step="0.01" min="0" value="${existing !== undefined ? Number(existing).toFixed(2) : ''}" class="cal-input" style="width:100%; font-size:15px; margin-bottom:14px;">
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
-                    <button type="button" onclick="window.app2CerrarModalGanancia()" style="padding:9px 14px; border-radius:6px; border:1px solid #cbd5e1; background:#f1f5f9; color:#0f172a; font-weight:bold; cursor:pointer;">Cancelar</button>
-                    <button type="button" onclick="window.app2GuardarGananciaModal()" style="padding:9px 16px; border-radius:6px; border:none; background:#16a34a; color:#fff; font-weight:bold; cursor:pointer;">Guardar Ganancia</button>
+                    <button type="button" class="timer-btn timer-btn-reset" onclick="window.app2CerrarModalGanancia()">Cancelar</button>
+                    <button type="button" class="btn-pay-action" onclick="window.app2GuardarGananciaModal()">Guardar Ganancia</button>
                 </div>
             </div>
         `;
@@ -1053,37 +696,31 @@
 
     window.app2GuardarGananciaModal = function () {
         if (!app2ActiveInvoiceCtx) return;
-        const inp = document.getElementById('a2-modal-profit-input');
-        const val = parseFloat(inp?.value);
-        if (isNaN(val) || val < 0) {
-            alert('Ingresa una ganancia válida (0 o mayor).');
-            return;
-        }
+        const val = parseFloat(document.getElementById('a2-modal-profit-input')?.value);
+        if (isNaN(val) || val < 0) return alert('Ingresa una ganancia válida (0 o mayor).');
         const marks = getProfitMarks();
         marks[app2ActiveInvoiceCtx.markKey] = Number(val.toFixed(2));
         saveProfitMarks(marks);
         window.app2CerrarModalGanancia();
 
         const viewerArea = document.getElementById('viewer-content-area');
-        if (viewerArea && viewerArea.offsetParent !== null && window.currentlyViewedInvoice) {
+        if (viewerArea && window.currentlyViewedInvoice) {
             renderViewerProfitBar(viewerArea, window.currentlyViewedInvoice);
         }
-        if (document.getElementById('app2-historial-screen')?.style.display !== 'none') {
+        if (document.getElementById('app2-historial-screen')?.classList.contains('active')) {
             window.app2CargarHistorial();
         }
     };
 
     function renderViewerProfitBar(viewerArea, invoice) {
-        const clientId = window.currentClient?.id || app2ActiveInvoiceCtx?.clientId || 'sin_cliente';
+        const clientId = window.currentClient?.id ?? app2ActiveInvoiceCtx?.clientId ?? 'sin_cliente';
         const markKey = `${clientId}_${invoice.id}`;
-        const marks = getProfitMarks();
-        const savedProfit = marks[markKey] !== undefined ? Number(marks[markKey]) : null;
+        const savedProfit = getProfitMarks()[markKey];
 
-        const barId = 'a2-viewer-profit-bar';
-        let bar = viewerArea.querySelector('#' + barId);
+        let bar = viewerArea.querySelector('#a2-viewer-profit-bar');
         if (!bar) {
             bar = document.createElement('div');
-            bar.id = barId;
+            bar.id = 'a2-viewer-profit-bar';
             bar.className = 'no-print';
             bar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#081224; border:1px solid #22c55e; border-radius:8px; padding:10px 14px; margin-bottom:12px; color:#e0f2fe;';
             viewerArea.insertBefore(bar, viewerArea.firstChild);
@@ -1091,11 +728,11 @@
         bar.innerHTML = `
             <div style="font-size:13px;">
                 💰 <strong>Ganancia del recibo:</strong>
-                ${savedProfit !== null ? `<span style="color:#4ade80; font-weight:bold; margin-left:6px;">${money(savedProfit)}</span>` : '<span style="color:#94a3b8; margin-left:6px;">Sin marcar</span>'}
+                ${savedProfit !== undefined ? `<span style="color:#4ade80; font-weight:bold; margin-left:6px;">${money(savedProfit)}</span>` : '<span style="color:#94a3b8; margin-left:6px;">Sin marcar</span>'}
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn-pay-action" onclick="window.app2AbrirModalGanancia('${esc(clientId)}', '${esc(invoice.id)}', '${esc(invoice.totalDue || '$0.00')}')">
-                    ${savedProfit !== null ? 'Editar Ganancia' : 'Marcar Ganancia'}
+                    ${savedProfit !== undefined ? 'Editar Ganancia' : 'Marcar Ganancia'}
                 </button>
                 <button type="button" class="a2-btn-sm" style="background:#6c757d; color:#fff;" onclick="window.app2MandarArchivoDesdeVisor()">
                     📦 Mandar a Archivo
@@ -1118,6 +755,7 @@
         }, 120);
     };
 
+    /* --- HOOKS NO INVASIVOS SOBRE app.js --- */
     function bindViewerAttachmentsHook() {
         if (window.__app2ViewerHookBound) return;
         window.__app2ViewerHookBound = true;
@@ -1129,7 +767,16 @@
             app2ViewerBackScreen = backScreen || 'client-history-screen';
             origView.apply(this, arguments);
             injectApp2Styles();
-            revealViewerContainer();
+
+            const backBtn = document.getElementById('viewer-back-btn');
+            if (backBtn) {
+                backBtn.disabled = false;
+                backBtn.style.display = 'inline-block';
+                backBtn.onclick = function (e) {
+                    if (e) { e.preventDefault(); e.stopPropagation(); }
+                    window.app2RetrocederDesdeVisor();
+                };
+            }
 
             const editBtn = document.getElementById('viewer-edit-btn');
             if (editBtn) {
@@ -1139,22 +786,11 @@
                     if (e) { e.preventDefault(); e.stopPropagation(); }
                     const activeInv = invoice || window.currentlyViewedInvoice;
                     const activeClient = window.currentClient;
-                    if (activeInv) {
-                        window.app2EditarFacturaDesdeHistorial(activeClient?.id ?? null, activeInv.id, activeInv);
+                    if (activeInv && activeClient) {
+                        window.app2EditarFacturaDesdeHistorial(activeClient.id, activeInv.id, activeInv);
                     } else if (typeof window.editSavedInvoice === 'function') {
                         window.editSavedInvoice();
                     }
-                };
-            }
-
-            const backBtn = document.getElementById('viewer-back-btn');
-            if (backBtn) {
-                backBtn.disabled = false;
-                backBtn.style.display = 'inline-block';
-                backBtn.removeAttribute('onclick');
-                backBtn.onclick = function (e) {
-                    if (e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
-                    window.app2RetrocederDesdeVisor();
                 };
             }
 
@@ -1163,11 +799,10 @@
 
             renderViewerProfitBar(viewerArea, invoice);
 
-            const boxId = 'app2-invoice-attachments-box';
-            let box = viewerArea.querySelector('#' + boxId);
+            let box = viewerArea.querySelector('#app2-invoice-attachments-box');
             if (!box) {
                 box = document.createElement('div');
-                box.id = boxId;
+                box.id = 'app2-invoice-attachments-box';
                 box.className = 'a2-attach-box no-print';
                 viewerArea.appendChild(box);
             }
@@ -1188,26 +823,16 @@
                 const ordenIds = new Set();
                 if (orderMap[folioKey]) ordenIds.add(Number(orderMap[folioKey]));
 
-                const { data: allOrdenes } = await supabase
-                    .from(TABLES.ordenes)
-                    .select('id, folio_inspeccion, placa, vin')
-                    .limit(300);
-
+                const { data: allOrdenes } = await supabase.from(TABLES.ordenes).select('id, folio_inspeccion, placa, vin').limit(300);
                 (allOrdenes || []).forEach(o => {
-                    const oPlate = normalizePlate(o.placa);
-                    const oVin = String(o.vin || '').trim().toUpperCase();
-                    if ((plateNorm && oPlate === plateNorm) || (vinRaw && oVin && oVin === vinRaw)) {
+                    if ((plateNorm && normalizePlate(o.placa) === plateNorm) || (vinRaw && String(o.vin || '').trim().toUpperCase() === vinRaw)) {
                         ordenIds.add(Number(o.id));
                     }
                 });
 
                 let comps = [];
                 if (ordenIds.size > 0) {
-                    const { data } = await supabase
-                        .from(TABLES.comprobantes)
-                        .select('*')
-                        .in('orden_id', Array.from(ordenIds))
-                        .order('subido_en', { ascending: false });
+                    const { data } = await supabase.from(TABLES.comprobantes).select('*').in('orden_id', Array.from(ordenIds)).order('subido_en', { ascending: false });
                     comps = data || [];
                 }
 
@@ -1220,62 +845,47 @@
                     const resolvedUrl = await resolveComprobanteUrl(c);
                     return `
                         <div style="background:#040811; border:1px solid #1e3a5f; border-radius:8px; padding:10px; margin-top:8px;">
-                            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:12px;">
-                                <div>
-                                    <strong>${esc(c.proveedor || 'Proveedor')}</strong>
-                                    ${c.numero_factura_proveedor ? ` • #${esc(c.numero_factura_proveedor)}` : ''}
-                                    <div style="color:#4ade80; font-size:11px;">Monto: ${money(c.monto_pieza)}</div>
-                                </div>
-                                ${!resolvedUrl ? '<span style="color:#94a3b8;">Sin archivo</span>' : ''}
+                            <div style="font-size:12px;">
+                                <strong>${esc(c.proveedor || 'Proveedor')}</strong>
+                                ${c.numero_factura_proveedor ? ` • #${esc(c.numero_factura_proveedor)}` : ''}
+                                <div style="color:#4ade80; font-size:11px;">Monto: ${money(c.monto_pieza)}</div>
                             </div>
                             ${renderAttachmentPreview({ ...c, resolvedUrl })}
                         </div>
                     `;
                 }));
-
                 box.innerHTML = `<strong style="color:#38bdf8;">📎 Comprobantes / Archivos (${comps.length})</strong>${cards.join('')}`;
             })();
         };
     }
 
-    function bindCancelBackHook() {
-        if (window.__app2CancelHookBound) return;
-        window.__app2CancelHookBound = true;
+    function bindEditorBackHook() {
+        if (window.__app2EditorBackBound) return;
+        window.__app2EditorBackBound = true;
 
-        document.addEventListener('click', function (ev) {
-            const btn = ev.target.closest('button');
-            if (!btn) return;
-            const txt = (btn.textContent || '').toLowerCase();
-            if (btn.id === 'viewer-back-btn' && document.getElementById('viewer-content-area')?.offsetParent !== null) {
-                ev.preventDefault();
-                ev.stopPropagation();
-                ev.stopImmediatePropagation();
-                window.app2RetrocederDesdeVisor();
+        const origCancel = window.cancelInvoice;
+        window.cancelInvoice = function () {
+            if (APP2_SCREEN_IDS.includes(app2ReturnScreen) && app2ActiveInvoiceCtx) {
+                window.app2RetrocederDesdeEditor(false);
                 return;
             }
-            if (txt.includes('cancel & back') && document.getElementById('invoice-content')?.classList.contains('active')) {
-                ev.preventDefault();
-                ev.stopPropagation();
-                ev.stopImmediatePropagation();
-                window.app2RetrocederDesdeEditor(false);
-            }
-        }, true);
+            if (typeof origCancel === 'function') return origCancel.apply(this, arguments);
+            window.app2BackToMenu();
+        };
     }
 
     /* --- FLUJO 1: DIAGNÓSTICO & PIEZAS --- */
     window.openApp2PiezasScreen = async function () {
         ensureMenuButtonsAndScreens();
-        showApp2Screen('app2-piezas-screen');
+        openApp2Screen('app2-piezas-screen');
         app2PoblarDatalistClientes();
         await window.app2CargarOrdenes();
     };
 
     window.app2ShowCameraSelected = function (inputId, statusId) {
-        const input = document.getElementById(inputId);
-        const status = document.getElementById(statusId);
-        if (!status) return;
-        const f = input && input.files ? input.files[0] : null;
-        status.textContent = f ? `✓ Foto lista: ${f.name}` : '';
+        const f = document.getElementById(inputId)?.files?.[0];
+        const el = document.getElementById(statusId);
+        if (el) el.textContent = f ? `✓ Foto lista: ${f.name}` : '';
     };
 
     function app2PoblarDatalistClientes() {
@@ -1294,11 +904,9 @@
 
         const nameVal = input.value.trim().toLowerCase();
         const matches = getClientsSafe().filter(c => String(c.name || '').trim().toLowerCase() === nameVal);
-
         if (!matches.length) {
             hiddenId.value = '';
             box.style.display = 'none';
-            list.innerHTML = '';
             return;
         }
 
@@ -1319,11 +927,7 @@
         });
 
         const platesArr = Object.values(platesMap).sort((a, b) => compareAZ(a.plate, b.plate));
-        if (!platesArr.length) {
-            box.style.display = 'none';
-            return;
-        }
-
+        if (!platesArr.length) { box.style.display = 'none'; return; }
         box.style.display = 'block';
         list.innerHTML = platesArr.map(p => `
             <button type="button" class="a2-plate-btn" onclick="window.app2SelectClientePlate('${esc(p.plate)}', '${esc(p.vin)}', '${esc(p.vehiculo)}')">
@@ -1355,13 +959,9 @@
         const camInput = document.getElementById('a2-orden-camera');
         const file = (camInput?.files?.[0]) || (fileInput?.files?.[0]) || null;
 
-        if (!notasRaw && !placa && !vehiculo && !clienteNombre) {
-            return alert('Ingresa al menos el cliente, placa, vehículo o descripción.');
-        }
+        if (!notasRaw && !placa && !vehiculo && !clienteNombre) return alert('Ingresa al menos cliente, placa, vehículo o descripción.');
 
-        const notasFinal = (!clienteIdVal && clienteNombre)
-            ? `[Cliente no registrado: ${clienteNombre}] ${notasRaw}`.trim()
-            : notasRaw;
+        const notasFinal = (!clienteIdVal && clienteNombre) ? `[Cliente no registrado: ${clienteNombre}] ${notasRaw}`.trim() : notasRaw;
         const folio = 'DIAG-' + String(Date.now()).slice(-5);
 
         const { data: inserted, error } = await supabase
@@ -1379,7 +979,7 @@
             .select()
             .single();
 
-        if (error) return alert('Error guardando la orden: ' + error.message);
+        if (error) return alert('Error guardando orden: ' + error.message);
 
         if (inserted && (proveedor || cantidadPieza > 0 || file)) {
             const up = file ? await uploadComprobanteFile(inserted.id, file) : { path: null, url: null, type: null };
@@ -1421,15 +1021,9 @@
         if (filtro !== 'todas') query = query.eq('estado', filtro);
 
         const { data: ordenes, error } = await query;
-        if (error) {
-            listEl.innerHTML = `<p style="color:#ff6b6b;">Error cargando órdenes: ${esc(error.message)}</p>`;
-            return;
-        }
+        if (error) { listEl.innerHTML = `<p style="color:#ff6b6b;">Error: ${esc(error.message)}</p>`; return; }
         app2OrdenesCache = ordenes || [];
-        if (!app2OrdenesCache.length) {
-            listEl.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:18px;">No hay órdenes en este filtro.</p>`;
-            return;
-        }
+        if (!app2OrdenesCache.length) { listEl.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:18px;">No hay órdenes en este filtro.</p>`; return; }
 
         const { data: comprobantes } = await supabase.from(TABLES.comprobantes).select('*').order('subido_en', { ascending: false });
         app2ComprobantesCache = comprobantes || [];
@@ -1448,13 +1042,8 @@
                 : comps.map(c => `
                     <div style="font-size:11px; background:#040811; border:1px solid #1e3a5f; border-radius:6px; padding:8px 10px; margin-top:6px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                            <span>
-                                📎 Proveedor: <strong>${esc(c.proveedor)}</strong>
-                                ${c.numero_factura_proveedor ? ` • Factura #${esc(c.numero_factura_proveedor)}` : ''}
-                                — Cantidad: <strong>${money(c.monto_pieza)}</strong>
-                            </span>
+                            <span>📎 Proveedor: <strong>${esc(c.proveedor)}</strong>${c.numero_factura_proveedor ? ` • Factura #${esc(c.numero_factura_proveedor)}` : ''} — Cantidad: <strong>${money(c.monto_pieza)}</strong></span>
                             <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                ${!c.resolvedUrl ? '<span style="color:#94a3b8;">Sin archivo</span>' : ''}
                                 <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2EditarComprobanteModal(${c.id})">✏️ Editar</button>
                                 <button type="button" class="a2-btn-sm" style="background:#dc2626; color:#fff;" onclick="window.app2EliminarComprobante(${c.id})">🗑️</button>
                             </span>
@@ -1464,7 +1053,6 @@
                 `).join('');
 
             const estadoColor = o.estado === 'convertida' ? '#22c55e' : (o.estado === 'listo_para_facturar' ? '#38bdf8' : '#f59e0b');
-
             return `
                 <div class="a2-panel">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
@@ -1474,7 +1062,7 @@
                             <span style="margin-left:8px; color:#cbd5e1;">${esc(o.vehiculo || '')}</span>
                             <div style="font-size:11px; color:${estadoColor}; font-weight:bold; margin-top:3px;">Estado: ${esc(o.estado)}</div>
                         </div>
-                        <div style="text-align:right; font-size:12px;">Gasto acumulado en piezas: <strong style="color:#38bdf8;">${money(totalPiezas)}</strong></div>
+                        <div style="text-align:right; font-size:12px;">Gasto acumulado: <strong style="color:#38bdf8;">${money(totalPiezas)}</strong></div>
                     </div>
                     <div style="font-size:12px; color:#e2e8f0; margin-top:8px;">${esc(o.diagnostico_notas || 'Sin notas')}</div>
                     ${compsHtml}
@@ -1499,7 +1087,6 @@
             modal.style.cssText = 'position:fixed; inset:0; background:rgba(2,6,23,0.86); z-index:12500; display:flex; justify-content:center; align-items:center; padding:16px;';
             document.body.appendChild(modal);
         }
-
         modal.innerHTML = `
             <div style="background:#081224; border:1px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:460px; color:#e0f2fe;">
                 <h3 style="margin:0 0 12px 0; color:#38bdf8;">📤 Subir Factura de Pieza (PDF o Foto)</h3>
@@ -1507,9 +1094,7 @@
                     <input type="text" id="a2-comp-proveedor" class="cal-input" placeholder="Proveedor (ej. AutoZone)" required>
                     <input type="text" id="a2-comp-factura" class="cal-input" placeholder="No. Factura proveedor (opcional)">
                     <input type="number" id="a2-comp-monto" class="cal-input" step="0.01" placeholder="Cantidad / monto ($)" required>
-                    <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;">
-                        <input type="checkbox" id="a2-comp-credito"> ¿Crédito / Pendiente en la tienda?
-                    </label>
+                    <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="a2-comp-credito"> ¿Crédito / Pendiente?</label>
                     <input type="date" id="a2-comp-venc" class="cal-input">
                     <input type="file" id="a2-comp-file" accept=".pdf,image/*" class="cal-input">
                     <label style="font-size:12px; color:#fde68a; background:#040811; border:1px solid #f59e0b; padding:7px 10px; border-radius:6px; cursor:pointer; text-align:center;">
@@ -1529,40 +1114,27 @@
 
     window.app2GuardarComprobante = async function (ordenId) {
         const supabase = db();
-        if (!supabase) return alert('Supabase no disponible.');
-
+        if (!supabase) return;
         const proveedor = (document.getElementById('a2-comp-proveedor')?.value || '').trim();
         const numFac = (document.getElementById('a2-comp-factura')?.value || '').trim();
         const monto = parseFloat(document.getElementById('a2-comp-monto')?.value) || 0;
         const esCredito = Boolean(document.getElementById('a2-comp-credito')?.checked);
         const vencimiento = document.getElementById('a2-comp-venc')?.value || null;
-        const fileInput = document.getElementById('a2-comp-file');
-        const camInput = document.getElementById('a2-comp-camera');
-        const file = (camInput?.files?.[0]) || (fileInput?.files?.[0]) || null;
-
-        if (!proveedor || monto <= 0) return alert('Especifica el proveedor y la cantidad mayor a 0.');
+        const file = (document.getElementById('a2-comp-camera')?.files?.[0]) || (document.getElementById('a2-comp-file')?.files?.[0]) || null;
+        if (!proveedor || monto <= 0) return alert('Especifica proveedor y monto mayor a 0.');
 
         const up = file ? await uploadComprobanteFile(ordenId, file) : { path: null, url: null, type: null };
         if (file && up.error) return alert('Error subiendo archivo: ' + up.error);
 
         const { error: insErr } = await supabase.from(TABLES.comprobantes).insert([{
-            orden_id: ordenId,
-            proveedor,
-            numero_factura_proveedor: numFac || null,
-            monto_pieza: monto,
-            es_credito: esCredito,
-            saldo_pendiente_proveedor: esCredito ? monto : 0,
-            fecha_vencimiento: vencimiento,
-            archivo_path: up.path,
-            archivo_url: up.url,
-            tipo_archivo: up.type
+            orden_id: ordenId, proveedor, numero_factura_proveedor: numFac || null, monto_pieza: monto,
+            es_credito: esCredito, saldo_pendiente_proveedor: esCredito ? monto : 0,
+            fecha_vencimiento: vencimiento, archivo_path: up.path, archivo_url: up.url, tipo_archivo: up.type
         }]);
-
         if (insErr) return alert('Error guardando factura: ' + insErr.message);
 
         await supabase.from(TABLES.ordenes).update({ estado: 'listo_para_facturar' }).eq('id', ordenId);
         document.getElementById('a2-upload-modal').style.display = 'none';
-        alert('✅ Factura guardada.');
         await window.app2CargarOrdenes();
     };
 
@@ -1611,7 +1183,7 @@
             diagnostico_notas: (document.getElementById('a2-edit-orden-notas')?.value || '').trim() || null
         };
         const { error } = await supabase.from(TABLES.ordenes).update(payload).eq('id', Number(ordenId));
-        if (error) return alert('Error actualizando orden: ' + error.message);
+        if (error) return alert('Error: ' + error.message);
         document.getElementById('a2-edit-orden-modal').style.display = 'none';
         await window.app2CargarOrdenes();
     };
@@ -1621,7 +1193,7 @@
         if (!supabase || !confirm('¿Eliminar esta orden y sus comprobantes?')) return;
         await supabase.from(TABLES.comprobantes).delete().eq('orden_id', Number(ordenId));
         const { error } = await supabase.from(TABLES.ordenes).delete().eq('id', Number(ordenId));
-        if (error) return alert('Error eliminando orden: ' + error.message);
+        if (error) return alert('Error: ' + error.message);
         await window.app2CargarOrdenes();
     };
 
@@ -1664,18 +1236,11 @@
         const file = document.getElementById('a2-edit-comp-file')?.files?.[0];
         if (file) {
             const up = await uploadComprobanteFile(ordenId, file);
-            if (up.error) {
-                alert('Error subiendo archivo: ' + up.error);
-                return;
-            }
-            if (up.path) {
-                payload.archivo_path = up.path;
-                payload.archivo_url = up.url;
-                payload.tipo_archivo = up.type;
-            }
+            if (up.error) return alert('Error subiendo archivo: ' + up.error);
+            if (up.path) { payload.archivo_path = up.path; payload.archivo_url = up.url; payload.tipo_archivo = up.type; }
         }
         const { error } = await supabase.from(TABLES.comprobantes).update(payload).eq('id', Number(compId));
-        if (error) return alert('Error actualizando comprobante: ' + error.message);
+        if (error) return alert('Error: ' + error.message);
         document.getElementById('a2-edit-comp-modal').style.display = 'none';
         await window.app2CargarOrdenes();
     };
@@ -1684,7 +1249,7 @@
         const supabase = db();
         if (!supabase || !confirm('¿Eliminar este comprobante?')) return;
         const { error } = await supabase.from(TABLES.comprobantes).delete().eq('id', Number(compId));
-        if (error) return alert('Error eliminando comprobante: ' + error.message);
+        if (error) return alert('Error: ' + error.message);
         await window.app2CargarOrdenes();
     };
 
@@ -1736,8 +1301,6 @@
 
         document.getElementById('a2-convert-modal').style.display = 'none';
         app2ReturnScreen = 'app2-piezas-screen';
-        hideAllApp2Screens();
-        document.querySelectorAll('.screen').forEach(s => { s.classList.remove('active'); s.style.display = ''; });
 
         const client = orden.cliente_id ? getClientsSafe().find(c => Number(c.id) === Number(orden.cliente_id)) : null;
         if (client && typeof window.startInvoiceForClient === 'function') await window.startInvoiceForClient(client.id, status);
@@ -1778,7 +1341,7 @@
     /* --- FLUJO 2: CONTABILIDAD MENSUAL --- */
     window.openApp2ContabilidadScreen = async function () {
         ensureMenuButtonsAndScreens();
-        showApp2Screen('app2-contabilidad-screen');
+        openApp2Screen('app2-contabilidad-screen');
         poblarCategoriasContabilidad();
         renderQuickMonths();
         window.app2ActualizarGuiaCategoria();
@@ -1825,16 +1388,12 @@
     };
 
     window.app2AplicarClasificador = function () {
-        const input = document.getElementById('a2-helper-input');
-        const res = document.getElementById('a2-helper-result');
-        const sel = document.getElementById('a2-mov-categoria');
-        if (!input || !res || !sel) return;
-        const txt = input.value.trim();
+        const txt = (document.getElementById('a2-helper-input')?.value || '').trim();
         if (!txt) return alert('Escribe qué vas a registrar.');
         const meta = getCategoryMeta(inferCategoryFromHelper(txt));
-        sel.value = meta.id;
+        document.getElementById('a2-mov-categoria').value = meta.id;
         window.app2ActualizarGuiaCategoria();
-        res.innerHTML = `Detectado: <strong>${esc(meta.label)}</strong> → <strong>${meta.naturaleza}</strong> / <strong>${meta.frecuencia}</strong>.`;
+        document.getElementById('a2-helper-result').innerHTML = `Detectado: <strong>${esc(meta.label)}</strong> → <strong>${meta.naturaleza}</strong> / <strong>${meta.frecuencia}</strong>.`;
     };
 
     window.app2LimpiarFormContabilidad = function () {
@@ -1853,12 +1412,7 @@
             try { const obj = JSON.parse(mov.notas); if (obj && typeof obj === 'object') parsed = obj; } catch (e) {}
         }
         const cat = getCategoryMeta(parsed.categoria || inferCategoryFromHelper(mov.concepto || ''));
-        return {
-            categoriaId: cat.id,
-            categoriaLabel: cat.label,
-            naturaleza: parsed.naturaleza || cat.naturaleza,
-            frecuencia: parsed.frecuencia || cat.frecuencia
-        };
+        return { categoriaId: cat.id, categoriaLabel: cat.label, naturaleza: parsed.naturaleza || cat.naturaleza, frecuencia: parsed.frecuencia || cat.frecuencia };
     }
 
     window.app2GuardarMovimiento = async function () {
@@ -1874,23 +1428,18 @@
         if (monto <= 0) return alert('Ingresa un monto mayor a 0.');
 
         const payload = {
-            fecha_movimiento: fecha,
-            mes_cierre: mesCierre,
-            concepto,
-            proveedor: proveedor || null,
-            monto,
-            monto_pagado: estadoPago === 'pagado' ? monto : 0,
-            estado_pago: estadoPago,
+            fecha_movimiento: fecha, mes_cierre: mesCierre, concepto, proveedor: proveedor || null, monto,
+            monto_pagado: estadoPago === 'pagado' ? monto : 0, estado_pago: estadoPago,
             fecha_pago: estadoPago === 'pagado' ? new Date().toISOString() : null,
             notas: JSON.stringify({ categoria: meta.id, naturaleza: meta.naturaleza, frecuencia: meta.frecuencia })
         };
 
         if (app2EditingMovId) {
             const { error } = await supabase.from(TABLES.movimientos).update(payload).eq('id', app2EditingMovId);
-            if (error) return alert('Error actualizando: ' + error.message);
+            if (error) return alert('Error: ' + error.message);
         } else {
             const { data: ins, error } = await supabase.from(TABLES.movimientos).insert([{ cuenta_id: null, ...payload }]).select().single();
-            if (error) return alert('Error guardando: ' + error.message);
+            if (error) return alert('Error: ' + error.message);
             if (estadoPago === 'pagado') recordPaidLog({ id: ins?.id || Date.now(), month: mesCierre, concepto, monto, paidAt: getTodayDate() });
         }
 
@@ -1922,7 +1471,7 @@
         const supabase = db();
         if (!supabase || !confirm('¿Eliminar este movimiento?')) return;
         const { error } = await supabase.from(TABLES.movimientos).delete().eq('id', movId);
-        if (error) return alert('Error eliminando: ' + error.message);
+        if (error) return alert('Error: ' + error.message);
         if (app2EditingMovId === movId) window.app2LimpiarFormContabilidad();
         await window.app2CargarContabilidad();
     };
@@ -1939,15 +1488,14 @@
 
     function calcularIngresosYGananciaMes(mes) {
         const marks = getProfitMarks();
-        let facturado = 0;
-        let gananciaMarcada = 0;
+        let facturado = 0, gananciaMarcada = 0;
         getClientsSafe().forEach(c => {
             (c.invoices || []).forEach(inv => {
                 if (!inv || inv.archived || inv.docMode === 'inspection') return;
                 if (extractMonthKey(inv.paidAt || inv.date) === mes) {
                     facturado += parseFloat(String(inv.totalDue || '0').replace(/[^0-9.-]+/g, '')) || 0;
-                    const key = `${c.id}_${inv.id}`;
-                    if (marks[key] !== undefined) gananciaMarcada += Number(marks[key]) || 0;
+                    const v = marks[`${c.id}_${inv.id}`];
+                    if (v !== undefined) gananciaMarcada += Number(v) || 0;
                 }
             });
         });
@@ -1969,8 +1517,7 @@
 
         const rows = movs || [];
         let fijos = 0, variables = 0, costos = 0, gastos = 0, creditosPendientes = 0;
-        const byCat = {};
-        const paidRows = [];
+        const byCat = {}, paidRows = [];
 
         rows.forEach(m => {
             const meta = parseMovMeta(m);
@@ -2031,7 +1578,7 @@
     /* --- FLUJO 3: HISTORIAL INTERNO TALLER --- */
     window.openApp2HistorialScreen = async function () {
         ensureMenuButtonsAndScreens();
-        showApp2Screen('app2-historial-screen');
+        openApp2Screen('app2-historial-screen');
         await window.app2CargarHistorial();
     };
 
@@ -2040,88 +1587,42 @@
     window.app2TogglePlateGroup = function (plateKey) { if (app2ExpandedPlates.has(plateKey)) app2ExpandedPlates.delete(plateKey); else app2ExpandedPlates.add(plateKey); window.app2CargarHistorial(); };
 
     window.app2VerFacturaDesdeHistorial = function (clientId, invoiceId) {
-        const clients = getClientsSafe();
-        const client = clients.find(c => String(c.id) === String(clientId)) || window.currentClient || null;
-        const inv = client
-            ? (client.invoices || []).find(i => String(i.id) === String(invoiceId))
-            : window.currentlyViewedInvoice;
-        if (!inv) return;
+        const client = getClientsSafe().find(c => String(c.id) === String(clientId));
+        const inv = client ? (client.invoices || []).find(i => String(i.id) === String(invoiceId)) : null;
+        if (!client || !inv) return;
 
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
         app2ReturnScreen = 'app2-historial-screen';
         app2ViewerBackScreen = 'app2-historial-screen';
-        app2ActiveInvoiceCtx = { clientId: client?.id ?? 'sin_cliente', invoiceId: inv.id, markKey: `${client?.id ?? 'sin_cliente'}_${inv.id}` };
-        hideAllApp2Screens();
+        app2ActiveInvoiceCtx = { clientId: client.id, invoiceId: inv.id, markKey: `${client.id}_${inv.id}` };
+
         if (typeof window.viewSavedInvoice === 'function') {
             window.viewSavedInvoice(inv, 'app2-historial-screen');
-            revealViewerContainer();
         }
     };
 
-    window.app2EditarFacturaDesdeHistorial = function (clientId, invoiceId, fallbackInvoice = null) {
+    window.app2EditarFacturaDesdeHistorial = function (clientId, invoiceId) {
         const clients = getClientsSafe();
-        let client = (clientId !== null && clientId !== undefined)
-            ? clients.find(c => String(c.id) === String(clientId))
-            : null;
-
-        let inv = client
-            ? (client.invoices || []).find(i => String(i.id) === String(invoiceId))
-            : null;
+        let client = clientId != null ? clients.find(c => String(c.id) === String(clientId)) : null;
+        let inv = client ? (client.invoices || []).find(i => String(i.id) === String(invoiceId)) : null;
 
         if (!inv) {
             for (const c of clients) {
                 const found = (c.invoices || []).find(i => String(i.id) === String(invoiceId));
-                if (found) {
-                    client = c;
-                    inv = found;
-                    break;
-                }
+                if (found) { client = c; inv = found; break; }
             }
-        }
-
-        if (!inv) {
-            inv = fallbackInvoice || window.currentlyViewedInvoice || null;
-            client = client || window.currentClient || null;
         }
         if (!inv) return;
 
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
         app2ReturnScreen = 'app2-historial-screen';
-        app2ActiveInvoiceCtx = {
-            clientId: client?.id ?? 'sin_cliente',
-            invoiceId: inv.id,
-            markKey: `${client?.id ?? 'sin_cliente'}_${inv.id}`
-        };
-
-        hideAllApp2Screens();
-        document.querySelectorAll('.screen').forEach(s => {
-            s.classList.remove('active');
-            s.style.display = 'none';
-        });
-
-        const tbodyBefore = document.querySelector('#itemsTable tbody');
-        if (tbodyBefore) tbodyBefore.innerHTML = '';
+        app2ActiveInvoiceCtx = { clientId: client?.id ?? 'sin_cliente', invoiceId: inv.id, markKey: `${client?.id ?? 'sin_cliente'}_${inv.id}` };
 
         if (typeof window.editSavedInvoice === 'function') {
             window.editSavedInvoice();
         }
-
-        window.editingInvoiceId = inv.id;
-        window.currentClient = client;
-        window.currentlyViewedInvoice = inv;
-
-        populateInvoiceEditorFromData(inv, client);
-        syncArchiveButtonForEditing();
-
-        const editScreen = document.getElementById('invoice-content');
-        if (editScreen) {
-            editScreen.classList.add('active');
-            editScreen.style.display = 'flex';
-            editScreen.style.flexDirection = 'column';
-        }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     window.app2CargarHistorial = async function () {
@@ -2169,9 +1670,7 @@
         const groupedClientsMap = {};
         filtrados.forEach(r => {
             const cKey = normalizeClientKey(r.client.name);
-            if (!groupedClientsMap[cKey]) {
-                groupedClientsMap[cKey] = { key: cKey, name: String(r.client.name || 'Sin cliente').trim(), totalFacturado: 0, platesMap: {} };
-            }
+            if (!groupedClientsMap[cKey]) groupedClientsMap[cKey] = { key: cKey, name: String(r.client.name || 'Sin cliente').trim(), totalFacturado: 0, platesMap: {} };
             groupedClientsMap[cKey].totalFacturado += r.total;
             const plate = String(r.inv.carDetails?.plate || 'SIN PLACA').trim().toUpperCase();
             if (!groupedClientsMap[cKey].platesMap[plate]) groupedClientsMap[cKey].platesMap[plate] = { plate, total: 0, invoices: [] };
@@ -2192,7 +1691,7 @@
             return;
         }
 
-        const autoOpenClient = (qCliente.length > 0 || qGeneral.length > 0);
+        const autoOpenClient = qCliente.length > 0 || qGeneral.length > 0;
         listEl.innerHTML = groupedClients.map(group => {
             const isClientOpen = autoOpenClient || app2ExpandedClients.has(group.key);
             const plates = Object.values(group.platesMap).sort((a, b) => compareAZ(a.plate, b.plate));
@@ -2246,8 +1745,8 @@
     function bootApp2() {
         ensureMenuButtonsAndScreens();
         bindViewerAttachmentsHook();
+        bindEditorBackHook();
         bindReceiptConversionHook();
-        bindCancelBackHook();
     }
 
     if (document.readyState === 'loading') {
