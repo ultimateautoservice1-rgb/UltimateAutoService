@@ -1790,39 +1790,11 @@ window.saveInvoice = async function (shouldPrint = true) {
 
         const wasArchived = editingInvoiceId !== null && currentlyViewedInvoice && isInvoiceArchived(currentlyViewedInvoice);
 
-        let partsCost = 0;
-        let laborCharge = 0;
-        let amountReceived = 0;
-        let profit = 0;
-        const totalNumeric = parseMoneyNumber(totalDisplay.textContent);
-
-        if (currentDocMode === 'invoice') {
-            const prevParts = (editingInvoiceId !== null && currentlyViewedInvoice && currentlyViewedInvoice.partsCost !== undefined)
-                ? currentlyViewedInvoice.partsCost : 0;
-            const prevLabor = (editingInvoiceId !== null && currentlyViewedInvoice && currentlyViewedInvoice.laborCharge !== undefined)
-                ? currentlyViewedInvoice.laborCharge : 0;
-            const prevReceived = (editingInvoiceId !== null && currentlyViewedInvoice && currentlyViewedInvoice.amountReceived !== undefined)
-                ? currentlyViewedInvoice.amountReceived : totalNumeric;
-
-            const partsInput = prompt('How much did you pay for the part? ($)', String(prevParts));
-            if (partsInput !== null && partsInput.trim() !== '') {
-                partsCost = parseFloat(partsInput.replace(/[^0-9.-]+/g, '')) || 0;
-            }
-
-            const laborInput = prompt('How much are you charging for labor? ($)', String(prevLabor));
-            if (laborInput !== null && laborInput.trim() !== '') {
-                laborCharge = parseFloat(laborInput.replace(/[^0-9.-]+/g, '')) || 0;
-            }
-
-            const receivedInput = prompt('How much were you paid in total? ($)', String(prevReceived));
-            if (receivedInput !== null && receivedInput.trim() !== '') {
-                amountReceived = parseFloat(receivedInput.replace(/[^0-9.-]+/g, '')) || 0;
-            } else {
-                amountReceived = currentPaymentStatus === 'paid' ? totalNumeric : 0;
-            }
-
-            profit = Number((amountReceived - partsCost).toFixed(2));
-        }
+        // Prompts removed per request: parts cost, labor charge, and profit are not requested
+        const partsCost = 0;
+        const laborCharge = 0;
+        const amountReceived = 0;
+        const profit = 0;
 
         const paidAtValue = currentDocMode === 'invoice' && currentPaymentStatus === 'paid'
             ? ((editingInvoiceId !== null && currentlyViewedInvoice && currentlyViewedInvoice.paidAt) ? currentlyViewedInvoice.paidAt : saveDate)
@@ -1835,9 +1807,9 @@ window.saveInvoice = async function (shouldPrint = true) {
             archived: wasArchived ? true : false,
             date: saveDate,
             paidAt: paidAtValue,
-            partsCost: Number(partsCost.toFixed(2)),
-            laborCharge: Number(laborCharge.toFixed(2)),
-            amountReceived: Number(amountReceived.toFixed(2)),
+            partsCost: partsCost,
+            laborCharge: laborCharge,
+            amountReceived: amountReceived,
             profit: profit,
             customerName: clientNameToSave,
             customerPhone: customerPhoneInput.value,
@@ -1968,7 +1940,7 @@ window.saveInvoice = async function (shouldPrint = true) {
             incrementInvoiceNumber();
         }
 
-        alert(`Saved ${formatInvoiceNumber(invoiceIdToSave)} successfully! Profit: ${formatPrice(profit)}`);
+        alert(`Saved ${formatInvoiceNumber(invoiceIdToSave)} successfully!`);
 
         currentClient = null;
         editingInvoiceId = null;
@@ -4700,3 +4672,4 @@ document.getElementById('login-form').addEventListener('submit', async function 
         }
     });
 })();
+```[cite: 1]
