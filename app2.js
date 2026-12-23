@@ -6,6 +6,7 @@
    - Flujo 3: Historial Interno Taller (Perfil cliente -> Carros -> Facturas)
    - Ganancias dentro del visor al abrir el recibo + vista clara de archivos
    - Edición de recibos funcional + botón "Move to Archive" visible al editar
+   - Retroceso funcional en Visor (← Back) y Editor (← Cancel & Back)
    ============================================================================ */
 
 (function () {
@@ -104,6 +105,8 @@
     let app2ComprobantesCache = [];
     let app2ReturnScreen = 'main-menu';
     let app2ActiveInvoiceCtx = null;
+    let app2ViewerBackScreen = 'client-history-screen';
+    let app2SuppressCancelConfirm = false;
 
     function db() {
         if (window.supabaseClient) return window.supabaseClient;
@@ -330,8 +333,24 @@
         });
     }
 
+    function hideViewerAndEditor() {
+        const viewerArea = document.getElementById('viewer-content-area');
+        if (viewerArea) viewerArea.style.display = 'none';
+        const viewerScreen = viewerArea ? viewerArea.closest('.screen') : null;
+        if (viewerScreen) {
+            viewerScreen.classList.remove('active');
+            viewerScreen.style.display = 'none';
+        }
+        const editorScreen = document.getElementById('invoice-content');
+        if (editorScreen) {
+            editorScreen.classList.remove('active');
+            editorScreen.style.display = 'none';
+        }
+    }
+
     function showApp2Screen(screenId) {
         app2ReturnScreen = screenId;
+        hideViewerAndEditor();
         document.querySelectorAll('.screen').forEach(s => {
             s.classList.remove('active');
             s.style.display = 'none';
@@ -432,8 +451,12 @@
         }
     }
 
+    /* --- NAVEGACIÓN / RETROCESO SEGURO --- */
     window.app2BackToMenu = function () {
+        window.editingInvoiceId = null;
+        app2ActiveInvoiceCtx = null;
         hideAllApp2Screens();
+        hideViewerAndEditor();
         document.querySelectorAll('.screen').forEach(s => {
             s.classList.remove('active');
             s.style.display = '';
@@ -443,6 +466,74 @@
         } else {
             const menu = document.getElementById('main-menu');
             if (menu) menu.classList.add('active');
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.app2RetrocederDesdeVisor = function () {
+        const target = app2ViewerBackScreen || app2ReturnScreen || 'client-history-screen';
+        window.currentlyViewedInvoice = null;
+        app2ActiveInvoiceCtx = null;
+        hideViewerAndEditor();
+
+        if (target && target.startsWith('app2-')) {
+            showApp2Screen(target);
+            if (target === 'app2-historial-screen') window.app2CargarHistorial();
+            if (target === 'app2-piezas-screen') window.app2CargarOrdenes();
+            if (target === 'app2-contabilidad-screen') window.app2CargarContabilidad();
+            return;
+        }
+
+        hideAllApp2Screens();
+        document.querySelectorAll('.screen').forEach(s => {
+            s.classList.remove('active');
+            s.style.display = 'none';
+        });
+
+        const dest = document.getElementById(target) || document.getElementById('client-history-screen') || document.getElementById('main-menu');
+        if (dest) {
+            dest.classList.add('active');
+            dest.style.display = 'block';
+            if (dest.id === 'client-history-screen' && typeof window.renderClientHistory === 'function') {
+                window.renderClientHistory();
+            }
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.app2RetrocederDesdeEditor = function (skipConfirm) {
+        if (!skipConfirm && !app2SuppressCancelConfirm) {
+            const ok = confirm('Are you sure you want to cancel? All unsaved data will be lost.');
+            if (!ok) return;
+        }
+        window.editingInvoiceId = null;
+        hideViewerAndEditor();
+
+        if (app2ActiveInvoiceCtx && app2ReturnScreen === 'app2-historial-screen') {
+            app2ActiveInvoiceCtx = null;
+            showApp2Screen('app2-historial-screen');
+            window.app2CargarHistorial();
+            return;
+        }
+
+        app2ActiveInvoiceCtx = null;
+        if (app2ReturnScreen && app2ReturnScreen.startsWith('app2-')) {
+            showApp2Screen(app2ReturnScreen);
+            return;
+        }
+
+        hideAllApp2Screens();
+        document.querySelectorAll('.screen').forEach(s => {
+            s.classList.remove('active');
+            s.style.display = 'none';
+        });
+        const hist = document.getElementById('client-history-screen') || document.getElementById('main-menu');
+        if (hist) {
+            hist.classList.add('active');
+            hist.style.display = 'block';
+            if (hist.id === 'client-history-screen' && typeof window.renderClientHistory === 'function') {
+                window.renderClientHistory();
+            }
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -1017,7 +1108,7 @@
         const inv = window.currentlyViewedInvoice;
         const client = window.currentClient;
         if (!inv || !client) return;
-        window.app2EditarFacturaDesdeHistorial(client.id, inv.id);
+        window.app2EditarFacturaDesdeHistorial(client.id, inv.id, inv);
         setTimeout(() => {
             const btn = document.getElementById('archive-invoice-btn');
             if (btn) {
@@ -1035,6 +1126,7 @@
         if (typeof origView !== 'function') return;
 
         window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen') {
+            app2ViewerBackScreen = backScreen || 'client-history-screen';
             origView.apply(this, arguments);
             injectApp2Styles();
             revealViewerContainer();
@@ -1059,15 +1151,10 @@
             if (backBtn) {
                 backBtn.disabled = false;
                 backBtn.style.display = 'inline-block';
-                backBtn.onclick = function () {
-                    if (backScreen && backScreen.startsWith('app2-')) {
-                        showApp2Screen(backScreen);
-                        if (backScreen === 'app2-historial-screen') window.app2CargarHistorial();
-                    } else if (typeof window.goBackFromViewer === 'function') {
-                        window.goBackFromViewer();
-                    } else {
-                        window.app2BackToMenu();
-                    }
+                backBtn.removeAttribute('onclick');
+                backBtn.onclick = function (e) {
+                    if (e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
+                    window.app2RetrocederDesdeVisor();
                 };
             }
 
@@ -1159,15 +1246,18 @@
             const btn = ev.target.closest('button');
             if (!btn) return;
             const txt = (btn.textContent || '').toLowerCase();
+            if (btn.id === 'viewer-back-btn' && document.getElementById('viewer-content-area')?.offsetParent !== null) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation();
+                window.app2RetrocederDesdeVisor();
+                return;
+            }
             if (txt.includes('cancel & back') && document.getElementById('invoice-content')?.classList.contains('active')) {
-                if (app2ActiveInvoiceCtx && app2ReturnScreen === 'app2-historial-screen') {
-                    ev.preventDefault();
-                    ev.stopPropagation();
-                    window.editingInvoiceId = null;
-                    app2ActiveInvoiceCtx = null;
-                    showApp2Screen('app2-historial-screen');
-                    window.app2CargarHistorial();
-                }
+                ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation();
+                window.app2RetrocederDesdeEditor(false);
             }
         }, true);
     }
@@ -1645,6 +1735,7 @@
         setPendingOrderForFolio(nextFolio, orden.id);
 
         document.getElementById('a2-convert-modal').style.display = 'none';
+        app2ReturnScreen = 'app2-piezas-screen';
         hideAllApp2Screens();
         document.querySelectorAll('.screen').forEach(s => { s.classList.remove('active'); s.style.display = ''; });
 
@@ -1958,6 +2049,8 @@
 
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
+        app2ReturnScreen = 'app2-historial-screen';
+        app2ViewerBackScreen = 'app2-historial-screen';
         app2ActiveInvoiceCtx = { clientId: client?.id ?? 'sin_cliente', invoiceId: inv.id, markKey: `${client?.id ?? 'sin_cliente'}_${inv.id}` };
         hideAllApp2Screens();
         if (typeof window.viewSavedInvoice === 'function') {
@@ -1995,6 +2088,7 @@
 
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
+        app2ReturnScreen = 'app2-historial-screen';
         app2ActiveInvoiceCtx = {
             clientId: client?.id ?? 'sin_cliente',
             invoiceId: inv.id,
