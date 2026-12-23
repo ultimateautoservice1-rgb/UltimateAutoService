@@ -24,7 +24,7 @@ img.high-res-img,
     image-rendering: -webkit-optimize-contrast;
 }
 
-/* --- LOGIN OVERLAY WITH FONDO.JPG --- */
+/* --- LOGIN OVERLAY CON FONDO.JPG --- */
 #login-overlay {
     position: fixed;
     top: 0;
@@ -43,9 +43,9 @@ img.high-res-img,
     background-color: #03060c !important;
     background-image:
         linear-gradient(180deg, rgba(3, 6, 12, 0.35) 0%, rgba(3, 6, 12, 0.72) 100%),
-        url('LOGO.jpeg') !important;
+        url('Fondo.jpg') !important;
     background-size: contain !important;
-    background-position: left center !important;
+    background-position: center center !important;
     background-repeat: no-repeat !important;
 }
 
@@ -114,7 +114,7 @@ img.high-res-img,
     box-shadow: 0 0 28px rgba(0, 229, 255, 0.95) !important;
 }
 
-/* --- INACTIVITY TIMER BAR --- */
+/* --- BARRA TEMPORIZADOR POR INACTIVIDAD --- */
 .session-timer-bar {
     display: flex;
     justify-content: space-between;
@@ -304,7 +304,7 @@ button {
     box-shadow: 0 0 22px rgba(0, 240, 255, 0.75), inset 0 0 14px rgba(0, 240, 255, 0.25) !important;
 }
 
-/* Bottom backup / migration / audit buttons */
+/* Botones inferiores de respaldo / migración / auditoría */
 .invoice-box button[id*="export"],
 .invoice-box button[id*="import"],
 .invoice-box button[id*="migrar"],
@@ -328,53 +328,7 @@ button {
     box-shadow: 0 0 18px rgba(56, 189, 248, 0.75) !important;
 }
 
-/* --- PROFITS RECEIVED (#profits-screen) --- */
-#profits-screen h2 {
-    color: #ffffff !important;
-    text-shadow: 0 0 12px rgba(34, 197, 94, 0.65);
-    margin-bottom: 12px;
-}
-
-#profits-global-summary.debt-summary-banner {
-    background: rgba(21, 128, 61, 0.22) !important;
-    border: 1px solid #22c55e !important;
-    box-shadow: 0 0 14px rgba(34, 197, 94, 0.35) !important;
-    color: #bbf7d0 !important;
-}
-
-.profit-card {
-    background: #081224 !important;
-    border: 1px solid #15803d !important;
-    border-left: 5px solid #22c55e !important;
-    border-radius: 8px;
-    padding: 13px 16px;
-    margin-bottom: 10px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    box-shadow: 0 0 12px rgba(34, 197, 94, 0.18);
-}
-
-.profit-card-amount {
-    font-weight: bold;
-    font-size: 15px;
-    color: #4ade80 !important;
-    text-shadow: 0 0 8px rgba(74, 222, 128, 0.4);
-}
-
-.profit-badge {
-    background: rgba(34, 197, 94, 0.16) !important;
-    color: #86efac !important;
-    border: 1px solid #22c55e;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: bold;
-}
-
-/* --- FULL-SCREEN ALMANAC CALENDAR --- */
+/* --- CALENDARIO TIPO ALMANAQUE A PANTALLA COMPLETA --- */
 .calendar-fullscreen-screen {
     min-height: 82vh;
 }
@@ -519,7 +473,7 @@ button {
     padding: 14px;
 }
 
-/* --- USERS --- */
+/* --- USUARIOS --- */
 .user-account-card {
     border: 1px solid #0284c7 !important;
     background: #081224 !important;
@@ -895,7 +849,7 @@ button {
     font-weight: bold;
 }
 
-/* --- HEADER FORMAT & LOGO (INVOICE) --- */
+/* --- HEADER FORMAT & LOGO (FACTURA) --- */
 .compact-header {
     display: flex;
     justify-content: space-between;
@@ -1094,7 +1048,7 @@ button {
     color: #ffffff !important;
 }
 
-/* ITEMS TABLE */
+/* TABLA DE ÍTEMS */
 #itemsTable {
     width: 100%;
     border-collapse: collapse;
@@ -1168,7 +1122,7 @@ button {
     cursor: pointer;
 }
 
-/* --- TOTALS & FOOTER --- */
+/* --- TOTALES & FOOTER --- */
 .totals-box {
     margin-left: auto;
     width: 280px;
@@ -1262,16 +1216,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     color: #94a3b8 !important;
 }
 
-/* Hide receipt attachments / comprobantes block */
-.receipt-attachments-hide,
-[id*="comprobante" i],
-[id*="attachment" i],
-[class*="comprobante" i],
-[class*="attachment" i] {
-    display: none !important;
-}
-
-/* --- MONTH / CLIENT BUTTONS & LISTS --- */
+/* --- BOTONES Y LISTA DE MESES/CLIENTES --- */
 .month-buttons-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -1362,7 +1307,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     border-color: #00e5ff !important;
 }
 
-/* --- STARTUP NOTES BANNER --- */
+/* --- BANNER DE NOTAS AL ENTRAR --- */
 .startup-notes-banner {
     background: rgba(120, 53, 15, 0.25) !important;
     border: 1px solid #f59e0b !important;
@@ -1394,51 +1339,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     gap: 10px;
 }
 
-/* --- VISUAL ENHANCEMENTS (CHECKBOXES, BATCH TOOLBAR, MASTER PDF & EMAIL MODAL) --- */
-.vh-inv-checkbox {
-    width: 16px;
-    height: 16px;
-    accent-color: #00e5ff;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
-#vh-batch-toolbar {
-    background: #081224 !important;
-    border: 1px solid #00d4ff !important;
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 14px rgba(0, 212, 255, 0.22);
-}
-
-#vh-selection-counter {
-    background: rgba(0, 212, 255, 0.14);
-    color: #7dd3fc;
-    border: 1px solid rgba(0, 229, 255, 0.45);
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: bold;
-}
-
-#batch-pdf-email-modal input[type="email"]:focus {
-    outline: none;
-    border-color: #00e5ff !important;
-    box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.25);
-}
-
-#nc-email {
-    background: #040811 !important;
-    color: #f8fafc !important;
-    border: 1px solid #0284c7 !important;
-}
-
-#nc-email:focus {
-    outline: none;
-    border-color: #00e5ff !important;
-    box-shadow: 0 0 14px rgba(0, 229, 255, 0.45) !important;
-}
-
-/* --- MOBILE RESPONSIVE ADAPTATION --- */
+/* --- ADAPTACIÓN RESPONSIVA PARA TELÉFONOS (MOBILE) --- */
 @media screen and (max-width: 768px) {
     .invoice-box {
         padding: 10px !important;
@@ -1466,7 +1367,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         gap: 15px !important;
     }
 
-    .header-left,
+    .header-left, 
     .header-right {
         width: 100% !important;
         max-width: 100% !important;
@@ -1508,8 +1409,8 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         align-items: stretch !important;
     }
 
-    #descriptionSelector,
-    #itemTotal,
+    #descriptionSelector, 
+    #itemTotal, 
     #addItemForm button {
         width: 100% !important;
     }
@@ -1530,8 +1431,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         flex: 1 1 auto !important;
     }
 
-    .debt-invoice-row,
-    .profit-card {
+    .debt-invoice-row {
         flex-direction: column;
         align-items: flex-start;
         gap: 6px;
@@ -1543,7 +1443,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     }
 }
 
-/* --- PRINT STYLES (CLEAN BLACK, SIGNATURE PINNED TO BOTTOM, SELECTIVE BOLD) --- */
+/* --- ESTILOS DE IMPRESIÓN (BLANCO Y NEGRO LIMPIO) --- */
 @media print {
     @page {
         margin: 0.35in !important;
@@ -1556,29 +1456,19 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         color: #000 !important;
         padding: 0 !important;
         margin: 0 !important;
-        height: auto !important;
-        min-height: 0 !important;
-        font-weight: 400 !important;
+        height: 10.3in !important;
     }
 
-    .no-print,
+    .no-print, 
     #payment-status-banner,
-    #login-overlay,
-    #vh-batch-toolbar,
-    #batch-pdf-email-modal,
-    .vh-inv-checkbox,
-    .back-button,
-    #controls,
-    #invoice-viewer-controls,
-    #addItemContainer,
-    #addInspectionContainer,
+    #login-overlay, 
+    .back-button, 
+    #controls, 
+    #invoice-viewer-controls, 
+    #addItemContainer, 
+    #addInspectionContainer, 
     .delete-btn,
-    .inline-price-input,
-    .receipt-attachments-hide,
-    [id*="comprobante" i],
-    [id*="attachment" i],
-    [class*="comprobante" i],
-    [class*="attachment" i] {
+    .inline-price-input {
         display: none !important;
     }
 
@@ -1592,7 +1482,6 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         color: #000 !important;
         padding: 0 !important;
         width: auto !important;
-        font-weight: 400 !important;
     }
 
     .editable-desc-area {
@@ -1600,14 +1489,9 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         box-shadow: none !important;
         color: #000 !important;
         padding: 0 !important;
-        font-weight: 400 !important;
     }
 
-    .invoice-box,
-    #invoice-viewer,
-    #viewer-content-area,
-    #viewer-content-area > div,
-    .screen.active {
+    .invoice-box {
         background: #fff !important;
         color: #000 !important;
         border: none !important;
@@ -1615,28 +1499,15 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         padding: 0 !important;
         max-width: 100% !important;
         width: 100% !important;
-        height: auto !important;
-        min-height: 0 !important;
-        display: block !important;
-    }
-
-    #invoice-template {
+        height: 100% !important;
+        min-height: 100% !important;
         display: flex !important;
         flex-direction: column !important;
-        min-height: calc(11in - 0.7in) !important;
-        width: 100% !important;
-        color: #000 !important;
-        background: #fff !important;
-        font-weight: 400 !important;
-    }
-
-    .main-content {
-        flex: 1 0 auto !important;
-        display: block !important;
+        justify-content: space-between !important;
     }
 
     .compact-header {
-        border-bottom: 2px solid #000 !important;
+        border-bottom: 2px solid #333 !important;
     }
 
     .taller-info h2,
@@ -1650,25 +1521,31 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     .totals-box table,
     .total-row,
     .warranty-section,
-    .signature-frame,
-    .agreement-text {
+    .signature-frame {
         color: #000 !important;
         background: transparent !important;
-        border-color: #000 !important;
+        border-color: #333 !important;
         text-shadow: none !important;
         box-shadow: none !important;
-        font-weight: 400 !important;
-    }
-
-    #invoice-template .bold-only,
-    #invoice-template strong,
-    #invoice-template .total-row,
-    #invoice-template .total-row td {
-        font-weight: 700 !important;
     }
 
     .signature-line {
         border-bottom: 1px solid #000 !important;
+    }
+
+    .screen.active,
+    #invoice-template,
+    #viewer-content-area,
+    #viewer-content-area > div {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 auto !important;
+        height: auto !important;
+        min-height: 100% !important;
+    }
+
+    .main-content {
+        flex: 1 0 auto !important;
     }
 
     #itemsTable tr,
@@ -1685,13 +1562,11 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     .footer-grid,
     div:has(> .warranty-section):has(> .signature-frame-container) {
         margin-top: auto !important;
-        padding-top: 12px !important;
-        border-top: 1px solid #000 !important;
+        padding-top: 15px !important;
         display: flex !important;
         flex-direction: row !important;
         justify-content: space-between !important;
-        align-items: stretch !important;
-        gap: 20px !important;
+        align-items: flex-end !important;
         width: 100% !important;
     }
 
