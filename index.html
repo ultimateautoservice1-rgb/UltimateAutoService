@@ -6,6 +6,93 @@
 <title>Ultimate Auto Service — Billing & Inspection</title>
 <link rel="stylesheet" href="styles.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+    /* Clean print & receipt layout overrides */
+    .receipt-attachments-hide,
+    [id*="comprobante" i],
+    [id*="attachment" i],
+    [class*="comprobante" i],
+    [class*="attachment" i] {
+        display: none !important;
+    }
+
+    #invoice-template {
+        display: flex;
+        flex-direction: column;
+        min-height: 980px;
+        color: #000000;
+        font-weight: 400;
+    }
+
+    #invoice-template .main-content {
+        flex: 1 0 auto;
+    }
+
+    #invoice-template .invoice-footer-container {
+        margin-top: auto;
+        padding-top: 16px;
+        page-break-inside: avoid;
+        break-inside: avoid;
+    }
+
+    #invoice-template,
+    #invoice-template p,
+    #invoice-template label,
+    #invoice-template td,
+    #invoice-template th,
+    #invoice-template input,
+    #invoice-template span {
+        color: #000000 !important;
+    }
+
+    #invoice-template input {
+        font-weight: 400 !important;
+    }
+
+    #invoice-template .bold-only,
+    #invoice-template strong,
+    #invoice-template .total-row td {
+        font-weight: 700 !important;
+    }
+
+    @media print {
+        body * {
+            box-shadow: none !important;
+        }
+        .no-print,
+        #controls,
+        #payment-status-banner,
+        #addItemContainer,
+        #addInspectionContainer,
+        .receipt-attachments-hide,
+        [id*="comprobante" i],
+        [id*="attachment" i],
+        [class*="comprobante" i],
+        [class*="attachment" i] {
+            display: none !important;
+        }
+        @page {
+            size: letter portrait;
+            margin: 0.45in;
+        }
+        #invoice-template {
+            min-height: calc(11in - 0.9in) !important;
+            height: calc(11in - 0.9in) !important;
+            display: flex !important;
+            flex-direction: column !important;
+            color: #000000 !important;
+            font-weight: 400 !important;
+        }
+        #invoice-template .main-content {
+            flex: 1 0 auto !important;
+        }
+        #invoice-template .invoice-footer-container {
+            margin-top: auto !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+        }
+    }
+</style>
 </head>
 <body>
 
@@ -361,7 +448,7 @@
         </div>
     </div>
 
-    <!-- MAIN INVOICE / INSPECTION SCREEN (LAYOUT INTACT) -->
+    <!-- MAIN INVOICE / INSPECTION SCREEN -->
     <div id="invoice-content" class="screen">
         <button type="button" class="back-button" onclick="cancelInvoice()">← Cancel & Back</button>
 
@@ -381,12 +468,12 @@
                 <div class="header-left">
                     <img src="LOGOTIPO.png" alt="Logo" class="taller-logo" onerror="this.style.display='none'">
                     <div class="taller-info">
-                        <h2>Ultimate Auto Service</h2>
+                        <h2 class="bold-only">Ultimate Auto Service</h2>
                         <p>1246 N Pulaski Rd, Chicago, IL 60651</p>
                         <p>PHONE: (773) 537-5917</p>
-                        <p>LICENCE NO: **2463157**</p>
+                        <p>LICENCE NO: 2463157</p>
                         <p id="doc-folio-meta">
-                            <span>FOLIO: <span id="invoiceNumberDisplay"></span></span>
+                            <span>FOLIO: <strong id="invoiceNumberDisplay"></strong></span>
                             <span>| DATE:</span>
                             <input type="text" id="currentDateInput" class="editable-date-input" title="Edit date and time (MM/DD/YYYY, HH:MM:SS AM/PM)">
                         </p>
@@ -425,6 +512,10 @@
                     <div class="field-row">
                         <label for="customer-phone">PHONE:</label>
                         <input type="tel" id="customer-phone" inputmode="numeric" pattern="[0-9]*" placeholder="Only numbers">
+                    </div>
+                    <div class="field-row mode-invoice-only">
+                        <label for="customer-email">EMAIL:</label>
+                        <input type="email" id="customer-email" placeholder="client@example.com">
                     </div>
                     <div class="field-row mode-invoice-only">
                         <label for="customer-license">DRIVER LICENCE:</label>
@@ -488,30 +579,30 @@
                 <div style="clear: both;"></div>
             </div>
 
-            <!-- FOOTER -->
+            <!-- FOOTER (ALWAYS PINNED TO BOTTOM) -->
             <div class="invoice-footer-container mode-invoice-only">
                 <div class="clearfix">
                     <div class="warranty-section">
                         <p><strong>All repair work and all parts used are:</strong></p>
                         <div>
                             <label>
-                                <input type="checkbox" name="warranty" value="Warranted" id="warranty-warranted"> **Warranted**
+                                <input type="checkbox" name="warranty" value="Warranted" id="warranty-warranted"> Warranted
                             </label>
                             <label style="margin-left: 15px;">
-                                <input type="checkbox" name="warranty" value="NotWarranted" id="warranty-not-warranted"> **Not Warranted**
+                                <input type="checkbox" name="warranty" value="NotWarranted" id="warranty-not-warranted"> Not Warranted
                             </label>
                         </div>
-                        <p style="margin-top: 8px; font-weight: bold;">For minimum of 90 days And / Or 3,000 Miles</p>
+                        <p style="margin-top: 8px;" class="bold-only">For minimum of 90 days And / Or 3,000 Miles</p>
                     </div>
 
                     <div class="signature-frame-container">
                         <div class="signature-frame">
                             <div class="signature-area">
-                                <p>**Thank you for your business**</p>
+                                <p class="bold-only">Thank you for your business</p>
                                 <div class="signature-line"></div>
                                 <p>Customer Signature</p>
                                 <p class="agreement-text">
-                                    **By signing this invoice you agree that the vehicle was received in good condition at time of delivery!**
+                                    By signing this invoice you agree that the vehicle was received in good condition at time of delivery.
                                 </p>
                             </div>
                         </div>
@@ -604,6 +695,5 @@
         : null;
 </script>
 <script src="app.js"></script>
-<script src="app2.js"></script>
 </body>
 </html>
