@@ -1,11 +1,9 @@
 /* ============================================================================
-   ULTIMATE AUTO SERVICE — app2.js (v6 Completo)
-   - Fix navegación Back to Menu (limpia inline display y libera dashboard)
-   - Diagnóstico y Piezas: editar y eliminar órdenes Y comprobantes/piezas
-   - Convertir a Factura Normal: modal Pagada / Pendiente + borrador seguro
-   - Historial Interno Taller: buscador de cliente + botones Cliente -> Placa -> Facturas & Ganancia
-   - Contabilidad Mensual: sin "Meta a generar", marco azul con 2 hojas
-   - Profits Received: ordenado por Placa y Cliente
+   ULTIMATE AUTO SERVICE — app2.js (Módulo Complementario)
+   - Flujo 1: Diagnóstico / Inspección y Piezas Externas (PDF / Foto)
+   - Flujo 2: Contabilidad Mensual con calendario, clasificación GASTO/COSTO
+             y FIJO/VARIABLE, edición/eliminación y control de pagos
+   - Flujo 3: Historial Interno Taller (Perfil cliente -> Carros -> Facturas)
    ============================================================================ */
 
 (function () {
@@ -38,23 +36,71 @@
     ];
 
     const EXPENSE_CATEGORIES = [
-        { id: 'renta_taller', label: 'Renta del taller', naturaleza: 'GASTO', frecuencia: 'FIJO', guide: 'Renta mensual del local, estacionamiento del taller o depósito.' },
-        { id: 'servicios_basicos', label: 'Luz, agua, gas e internet', naturaleza: 'GASTO', frecuencia: 'FIJO', guide: 'Recibos mensuales de electricidad, agua, gas, teléfono e internet.' },
-        { id: 'otros_servicios', label: 'Otros servicios', naturaleza: 'GASTO', frecuencia: 'VARIABLE', guide: 'Recolección de basura, alarmas, software/suscripciones, fumigación, limpieza o cuotas bancarias.' },
-        { id: 'seguros_licencias', label: 'Seguros y licencias', naturaleza: 'GASTO', frecuencia: 'FIJO', guide: 'Seguro de garage/taller, permisos municipales, licencias o renovación de placas del taller.' },
-        { id: 'nomina_ayudantes', label: 'Sueldos y salarios', naturaleza: 'COSTO', frecuencia: 'FIJO', guide: 'Pagos a trabajadores, mecánicos, técnicos, ayudantes o personal operativo del taller.' },
-        { id: 'piezas_materiales', label: 'Piezas, filtros y consumibles', naturaleza: 'COSTO', frecuencia: 'VARIABLE', guide: 'Filtros, aceites, trapos, solventes, tornillería, soldadura o refacciones compradas para trabajos.' },
-        { id: 'herramienta_equipo', label: 'Herramienta y equipo', naturaleza: 'COSTO', frecuencia: 'VARIABLE', guide: 'Scanner, dados, gatos, compresor o equipo (revisar umbral de activo fijo a fin de mes).' },
-        { id: 'credito_proveedor', label: 'Crédito / cuenta por pagar proveedor', naturaleza: 'COSTO', frecuencia: 'VARIABLE', guide: 'Piezas o pedidos sacados a crédito en AutoZone, O’Reilly, Napa, etc.' }
+        {
+            id: 'renta_taller',
+            label: 'Renta del taller',
+            naturaleza: 'GASTO',
+            frecuencia: 'FIJO',
+            guide: 'Renta mensual del local, estacionamiento del taller o depósito.'
+        },
+        {
+            id: 'servicios_basicos',
+            label: 'Luz, agua, gas e internet',
+            naturaleza: 'GASTO',
+            frecuencia: 'FIJO',
+            guide: 'Recibos mensuales de electricidad, agua, gas, teléfono e internet.'
+        },
+        {
+            id: 'otros_servicios',
+            label: 'Otros servicios',
+            naturaleza: 'GASTO',
+            frecuencia: 'VARIABLE',
+            guide: 'Recolección de basura, alarmas, software/suscripciones, limpieza o cuotas bancarias.'
+        },
+        {
+            id: 'seguros_licencias',
+            label: 'Seguros y licencias',
+            naturaleza: 'GASTO',
+            frecuencia: 'FIJO',
+            guide: 'Seguro de garage/taller, permisos municipales, licencias o renovación de placas.'
+        },
+        {
+            id: 'nomina_ayudantes',
+            label: 'Sueldos y salarios',
+            naturaleza: 'COSTO',
+            frecuencia: 'FIJO',
+            guide: 'Pagos a trabajadores, mecánicos, técnicos, ayudantes o personal operativo.'
+        },
+        {
+            id: 'piezas_materiales',
+            label: 'Piezas, filtros y consumibles',
+            naturaleza: 'COSTO',
+            frecuencia: 'VARIABLE',
+            guide: 'Filtros, aceites, trapos, solventes, tornillería o refacciones compradas.'
+        },
+        {
+            id: 'herramienta_equipo',
+            label: 'Herramienta y equipo',
+            naturaleza: 'COSTO',
+            frecuencia: 'VARIABLE',
+            guide: 'Scanner, dados, gatos, compresor o equipo.'
+        },
+        {
+            id: 'credito_proveedor',
+            label: 'Crédito / cuenta por pagar proveedor',
+            naturaleza: 'COSTO',
+            frecuencia: 'VARIABLE',
+            guide: 'Piezas o pedidos sacados a crédito en AutoZone, O’Reilly, Napa, etc.'
+        }
     ];
 
     let app2HistMonthFilter = 'ALL';
     let app2EditingMovId = null;
     const app2ExpandedClients = new Set();
     const app2ExpandedPlates = new Set();
-    const app2ExpandedHistory = new Set();
     let app2OrdenesCache = [];
     let app2ComprobantesCache = [];
+    let app2ReturnScreen = 'main-menu';
 
     function db() {
         if (window.supabaseClient) return window.supabaseClient;
@@ -89,7 +135,10 @@
     }
 
     function normalizeClientKey(name) {
-        return String(name || 'Sin cliente').trim().toLowerCase().replace(/\s+/g, ' ');
+        return String(name || 'Sin cliente')
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, ' ');
     }
 
     function getCurrentMonthKey() {
@@ -127,15 +176,80 @@
         if (key === 'SIN-FECHA') return 'Sin fecha';
         const parts = key.split('-');
         if (parts.length !== 2) return key;
-        const year = parts[0];
         const idx = parseInt(parts[1], 10) - 1;
-        return `${MONTH_NAMES_ES[idx] || parts[1]} ${year}`;
+        return `${MONTH_NAMES_ES[idx] || parts[1]} ${parts[0]}`;
     }
 
     function formatMonthShort(key) {
         const [y, m] = String(key || '').split('-');
         const idx = (parseInt(m, 10) || 1) - 1;
         return `${MONTH_SHORT_ES[idx] || m} ${String(y || '').slice(-2)}`;
+    }
+
+    function getClientsSafe() {
+        try {
+            if (typeof window.loadClients === 'function') {
+                return window.loadClients();
+            }
+        } catch (e) {}
+        try {
+            const raw = localStorage.getItem('ultimateAutoHauzClientsCache');
+            return raw ? JSON.parse(raw) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function getProfitMarks() {
+        try {
+            const raw = localStorage.getItem(PROFIT_MARKS_KEY);
+            const parsed = raw ? JSON.parse(raw) : {};
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function saveProfitMarks(marks) {
+        try {
+            localStorage.setItem(PROFIT_MARKS_KEY, JSON.stringify(marks || {}));
+        } catch (e) {}
+    }
+
+    function getPaidLog() {
+        try {
+            const raw = localStorage.getItem(PAID_LOG_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function recordPaidLog(entry) {
+        const log = getPaidLog();
+        log.unshift(entry);
+        try {
+            localStorage.setItem(PAID_LOG_KEY, JSON.stringify(log.slice(0, 300)));
+        } catch (e) {}
+    }
+
+    function getPendingOrderMap() {
+        try {
+            const raw = localStorage.getItem(PENDING_ORDER_MAP_KEY);
+            const parsed = raw ? JSON.parse(raw) : {};
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function setPendingOrderForFolio(folio, orderId) {
+        const map = getPendingOrderMap();
+        map[String(folio)] = Number(orderId);
+        try {
+            localStorage.setItem(PENDING_ORDER_MAP_KEY, JSON.stringify(map));
+        } catch (e) {}
     }
 
     function getNextInvoiceFolioSafe() {
@@ -160,32 +274,24 @@
         return `INV-${String(nextNum).padStart(4, '0')}`;
     }
 
-    function getPendingOrderMap() {
-        try {
-            const raw = localStorage.getItem(PENDING_ORDER_MAP_KEY);
-            const parsed = raw ? JSON.parse(raw) : {};
-            return parsed && typeof parsed === 'object' ? parsed : {};
-        } catch (e) { return {}; }
+    function inferCategoryFromHelper(text) {
+        const t = String(text || '').toLowerCase();
+        if (t.includes('renta') || t.includes('alquiler') || t.includes('local')) return 'renta_taller';
+        if (t.includes('luz') || t.includes('agua') || t.includes('gas') || t.includes('internet')) return 'servicios_basicos';
+        if (t.includes('seguro') || t.includes('licencia') || t.includes('permiso')) return 'seguros_licencias';
+        if (
+            t.includes('sueldo') || t.includes('salario') || t.includes('trabajador') ||
+            t.includes('ayudante') || t.includes('nomina') || t.includes('nómina') ||
+            t.includes('mecanico') || t.includes('mecánico')
+        ) return 'nomina_ayudantes';
+        if (t.includes('scanner') || t.includes('herramienta') || t.includes('gato') || t.includes('compresor')) return 'herramienta_equipo';
+        if (t.includes('fiado') || t.includes('credito') || t.includes('crédito') || t.includes('pendiente')) return 'credito_proveedor';
+        if (t.includes('filtro') || t.includes('aceite') || t.includes('pieza') || t.includes('freno')) return 'piezas_materiales';
+        return 'otros_servicios';
     }
 
-    function setPendingOrderForFolio(folio, orderId) {
-        const map = getPendingOrderMap();
-        map[String(folio)] = Number(orderId);
-        try { localStorage.setItem(PENDING_ORDER_MAP_KEY, JSON.stringify(map)); } catch (e) {}
-    }
-
-    function getPaidLog() {
-        try {
-            const raw = localStorage.getItem(PAID_LOG_KEY);
-            const parsed = raw ? JSON.parse(raw) : [];
-            return Array.isArray(parsed) ? parsed : [];
-        } catch (e) { return []; }
-    }
-
-    function recordPaidLog(entry) {
-        const log = getPaidLog();
-        log.unshift(entry);
-        try { localStorage.setItem(PAID_LOG_KEY, JSON.stringify(log.slice(0, 300))); } catch (e) {}
+    function getCategoryMeta(catId) {
+        return EXPENSE_CATEGORIES.find(c => c.id === catId) || EXPENSE_CATEGORIES[2];
     }
 
     function hideAllApp2Screens() {
@@ -199,6 +305,7 @@
     }
 
     function showApp2Screen(screenId) {
+        app2ReturnScreen = screenId;
         document.querySelectorAll('.screen').forEach(s => {
             s.classList.remove('active');
             s.style.display = 'none';
@@ -226,51 +333,12 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    function getClientsSafe() {
-        try {
-            if (typeof window.loadClients === 'function') return window.loadClients();
-        } catch (e) {}
-        try {
-            const raw = localStorage.getItem('ultimateAutoHauzClientsCache');
-            return raw ? JSON.parse(raw) : [];
-        } catch (e) { return []; }
-    }
-
-    function getProfitMarks() {
-        try {
-            const raw = localStorage.getItem(PROFIT_MARKS_KEY);
-            const parsed = raw ? JSON.parse(raw) : {};
-            return parsed && typeof parsed === 'object' ? parsed : {};
-        } catch (e) { return {}; }
-    }
-
-    function saveProfitMarks(marks) {
-        try { localStorage.setItem(PROFIT_MARKS_KEY, JSON.stringify(marks || {})); } catch (e) {}
-    }
-
-    function inferCategoryFromHelper(text) {
-        const t = String(text || '').toLowerCase();
-        if (t.includes('renta') || t.includes('alquiler') || t.includes('local')) return 'renta_taller';
-        if (t.includes('luz') || t.includes('agua') || t.includes('gas') || t.includes('internet') || t.includes('telefono')) return 'servicios_basicos';
-        if (t.includes('seguro') || t.includes('licencia') || t.includes('permiso')) return 'seguros_licencias';
-        if (t.includes('sueldo') || t.includes('salario') || t.includes('trabajador') || t.includes('ayudante') || t.includes('empleado') || t.includes('nomina') || t.includes('nómina') || t.includes('quincena') || t.includes('mecanico') || t.includes('mecánico')) return 'nomina_ayudantes';
-        if (t.includes('scanner') || t.includes('herramienta') || t.includes('gato') || t.includes('compresor') || t.includes('taladro')) return 'herramienta_equipo';
-        if (t.includes('fiado') || t.includes('credito') || t.includes('crédito') || t.includes('pendiente') || t.includes('debe')) return 'credito_proveedor';
-        if (t.includes('filtro') || t.includes('aceite') || t.includes('pieza') || t.includes('trapo') || t.includes('balata') || t.includes('freno')) return 'piezas_materiales';
-        return 'otros_servicios';
-    }
-
-    function getCategoryMeta(catId) {
-        return EXPENSE_CATEGORIES.find(c => c.id === catId) || EXPENSE_CATEGORIES[2];
-    }
-
     function injectApp2Styles() {
         if (document.getElementById('app2-inspection-styles')) return;
         const style = document.createElement('style');
         style.id = 'app2-inspection-styles';
         style.textContent = `
             .invoice-box, .app-container, #app-container { max-width: 1360px !important; }
-            .session-timer-bar, .compact-header { padding-top: 6px !important; padding-bottom: 6px !important; margin-bottom: 8px !important; }
             .a2-panel {
                 background: #081224;
                 border: 1px solid #0284c7;
@@ -284,30 +352,100 @@
                 border: 2px solid #00d4ff;
                 border-radius: 14px;
                 padding: 14px;
-                box-shadow: 0 0 22px rgba(0, 212, 255, 0.22);
                 display: grid;
                 grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
                 gap: 0;
             }
-            .a2-book-sheet { background: #081429; padding: 16px; border-radius: 10px; }
-            .a2-book-sheet + .a2-book-sheet { border-left: 3px dashed rgba(56, 189, 248, 0.45); }
-            @media (max-width: 760px) {
-                .a2-book-sheet + .a2-book-sheet { border-left: none; border-top: 3px dashed rgba(56, 189, 248, 0.45); margin-top: 12px; }
+            .a2-book-sheet {
+                background: #081429;
+                padding: 16px;
+                border-radius: 10px;
             }
-            .a2-cal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #040811; border: 1px solid #1e3a5f; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
-            .a2-section-guide { background: rgba(2, 132, 199, 0.14); border-left: 4px solid #00e5ff; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: #bae6fd; margin-bottom: 10px; }
-            .a2-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
-            .a2-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; margin-bottom: 14px; }
-            .a2-kpi-card { background: #040811; border: 1px solid #163252; border-radius: 8px; padding: 10px 12px; }
+            .a2-book-sheet + .a2-book-sheet {
+                border-left: 3px dashed rgba(56, 189, 248, 0.45);
+            }
+            @media (max-width: 820px) {
+                .a2-book-sheet + .a2-book-sheet {
+                    border-left: none;
+                    border-top: 3px dashed rgba(56, 189, 248, 0.45);
+                    margin-top: 12px;
+                    padding-top: 16px;
+                }
+            }
+            .a2-cal-bar {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 8px;
+                background: #040811;
+                border: 1px solid #1e3a5f;
+                border-radius: 10px;
+                padding: 10px 12px;
+                margin-bottom: 12px;
+            }
+            .a2-section-guide {
+                background: rgba(2, 132, 199, 0.14);
+                border-left: 4px solid #00e5ff;
+                padding: 8px 12px;
+                border-radius: 6px;
+                font-size: 12px;
+                color: #bae6fd;
+                margin-bottom: 10px;
+            }
+            .a2-grid-2 {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+                gap: 10px;
+            }
+            .a2-kpi-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+                gap: 10px;
+                margin-bottom: 14px;
+            }
+            .a2-kpi-card {
+                background: #040811;
+                border: 1px solid #163252;
+                border-radius: 8px;
+                padding: 10px 12px;
+            }
             .a2-kpi-label { font-size: 11px; color: #94a3b8; text-transform: uppercase; }
             .a2-kpi-val { font-size: 15px; font-weight: bold; color: #38bdf8; margin-top: 3px; }
-            .a2-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: bold; border: 1px solid #0284c7; background: rgba(0, 212, 255, 0.14); color: #7dd3fc; }
+            .a2-pill {
+                display: inline-block;
+                padding: 2px 8px;
+                border-radius: 999px;
+                font-size: 10px;
+                font-weight: bold;
+                border: 1px solid #0284c7;
+                background: rgba(0, 212, 255, 0.14);
+                color: #7dd3fc;
+            }
             .a2-pill-fixed { border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); color: #fde68a; }
             .a2-pill-var { border-color: #38bdf8; background: rgba(56, 189, 248, 0.14); color: #bae6fd; }
             .a2-month-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-            .a2-month-btn { background: #040811; color: #bae6fd; border: 1px solid #1e3a5f; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: bold; cursor: pointer; }
+            .a2-month-btn {
+                background: #040811;
+                color: #bae6fd;
+                border: 1px solid #1e3a5f;
+                border-radius: 8px;
+                padding: 6px 10px;
+                font-size: 11px;
+                font-weight: bold;
+                cursor: pointer;
+            }
             .a2-month-btn.active { background: #0284c7; color: #fff; border-color: #38bdf8; }
-            .a2-plate-btn { background: #0f172a; color: #f87171; border: 1px solid #f87171; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: bold; cursor: pointer; margin: 3px 4px 0 0; }
+            .a2-plate-btn {
+                background: #0f172a;
+                color: #f87171;
+                border: 1px solid #f87171;
+                border-radius: 6px;
+                padding: 5px 10px;
+                font-size: 11px;
+                font-weight: bold;
+                cursor: pointer;
+                margin: 3px 4px 0 0;
+            }
             .a2-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
             .a2-table th, .a2-table td { border: 1px solid #163252; padding: 6px 8px; text-align: left; }
             .a2-table th { background: #040811; color: #38bdf8; font-size: 11px; }
@@ -354,6 +492,22 @@
                 padding: 10px 12px;
                 margin-top: 7px;
                 font-size: 12px;
+            }
+            .a2-attach-box {
+                background: #081224;
+                border: 1px solid #00d4ff;
+                border-radius: 10px;
+                padding: 14px;
+                margin-top: 14px;
+                color: #e0f2fe;
+            }
+            .a2-attach-thumb {
+                max-width: 240px;
+                max-height: 170px;
+                border-radius: 6px;
+                border: 1px solid #38bdf8;
+                display: block;
+                margin-top: 6px;
             }
         `;
         document.head.appendChild(style);
@@ -404,34 +558,38 @@
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🛠️ Diagnóstico y Piezas Externas (Factura PDF / Foto)</h2>
                 <div class="a2-section-guide">
-                    Puedes <strong>seleccionar un cliente existente</strong> o <strong>escribir un nombre nuevo</strong>. Si eliges un cliente existente, abajo aparecerán sus placas trabajadas para llenar Placa, VIN y Vehículo automáticamente.
+                    Flujo: 1) Crea inspección pendiente (con o sin cliente registrado). 2) Sube PDF o toma foto de la factura de piezas (se acumula el gasto). 3) Al convertir a factura, el ticket al cliente queda limpio y los archivos aparecen al abrir la factura.
                 </div>
+
                 <div class="a2-panel">
                     <h3 style="margin-bottom:10px; font-size:14px; color:#38bdf8;">+ Nueva orden de inspección / pedido de pieza</h3>
                     <div class="a2-grid-2" style="margin-bottom:8px;">
                         <div>
-                            <input type="text" id="a2-orden-cliente-input" list="a2-clientes-datalist" class="cal-input" style="width:100%;" placeholder="Cliente (escribe o selecciona)..." oninput="window.app2OnClienteInputChange()">
+                            <input type="text" id="a2-orden-cliente-input" list="a2-clientes-datalist" class="cal-input" style="width:100%;" placeholder="Cliente (escribe o selecciona de la lista)..." oninput="window.app2OnClienteInputChange()">
                             <datalist id="a2-clientes-datalist"></datalist>
                             <input type="hidden" id="a2-orden-cliente-id" value="">
                         </div>
                         <input type="text" id="a2-orden-placa" class="cal-input" placeholder="Placa (ej. XYZ123)">
-                        <input type="text" id="a2-orden-vin" class="cal-input" placeholder="VIN (auto al elegir placa)">
+                        <input type="text" id="a2-orden-vin" class="cal-input" placeholder="VIN (se llena solo al elegir placa)">
                         <input type="text" id="a2-orden-vehiculo" class="cal-input" placeholder="Vehículo (ej. 2012 Camry)">
-                        <input type="text" id="a2-orden-proveedor" class="cal-input" placeholder="Proveedor al que se pidió (ej. AutoZone)">
-                        <input type="number" id="a2-orden-cantidad-pieza" class="cal-input" step="0.01" placeholder="Cantidad / gasto estimado pieza ($)">
+                        <input type="text" id="a2-orden-proveedor" class="cal-input" placeholder="Proveedor (ej. AutoZone)">
+                        <input type="number" id="a2-orden-cantidad-pieza" class="cal-input" step="0.01" placeholder="Cantidad / gasto pieza ($)">
                     </div>
+
                     <div id="a2-cliente-placas-box" style="display:none; margin-bottom:10px; padding:8px; background:#040811; border:1px solid #1e3a5f; border-radius:8px;">
-                        <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">Placas del cliente (clic para llenar Placa, VIN y Vehículo):</div>
+                        <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">Placas registradas de este cliente (toca una para autocompletar placa y VIN):</div>
                         <div id="a2-cliente-placas-list"></div>
                     </div>
+
                     <textarea id="a2-orden-notas" rows="2" class="cal-input" style="width:100%; margin-bottom:8px;" placeholder="Diagnóstico, filtros o piezas solicitadas..."></textarea>
+
                     <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
                         <label style="font-size:12px; color:#bae6fd; background:#040811; border:1px solid #1e3a5f; padding:6px 10px; border-radius:6px;">
                             📎 Subir PDF/Imagen:
                             <input type="file" id="a2-orden-file" accept=".pdf,image/*" style="margin-left:6px; max-width:190px;">
                         </label>
                         <label style="font-size:12px; color:#fde68a; background:#040811; border:1px solid #f59e0b; padding:6px 10px; border-radius:6px; cursor:pointer;">
-                            📷 Tomar Foto (Teléfono)
+                            📷 Tomar Foto
                             <input type="file" id="a2-orden-camera" accept="image/*" capture="environment" style="display:none;" onchange="window.app2ShowCameraSelected('a2-orden-camera', 'a2-orden-cam-status')">
                         </label>
                         <span id="a2-orden-cam-status" style="font-size:11px; color:#4ade80;"></span>
@@ -440,6 +598,7 @@
                         </button>
                     </div>
                 </div>
+
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                     <h3 style="font-size:14px; color:#e0f2fe;">Órdenes de inspección / gasto acumulado</h3>
                     <select id="a2-filtro-estado" class="cal-input" onchange="window.app2CargarOrdenes()">
@@ -462,46 +621,48 @@
             sec.style.display = 'none';
             sec.innerHTML = `
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-                    <h2 style="margin:0;">📊 Contabilidad Mensual</h2>
-                </div>
+                <h2 style="margin:0 0 10px 0;">📊 Contabilidad Mensual</h2>
+
                 <div class="a2-cal-bar">
                     <button type="button" class="a2-month-btn" onclick="window.app2StepMonth(-1)">◀ Mes anterior</button>
                     <input type="month" id="a2-conta-mes" class="cal-input" value="${getCurrentMonthKey()}" onchange="window.app2CargarContabilidad()">
                     <button type="button" class="a2-month-btn" onclick="window.app2StepMonth(1)">Mes siguiente ▶</button>
                     <div id="a2-conta-quick-months" class="a2-month-tabs" style="margin:0;"></div>
                 </div>
+
                 <div id="a2-conta-kpis" class="a2-kpi-grid"></div>
+
                 <div class="a2-book-frame">
                     <div class="a2-book-sheet">
                         <h3 id="a2-form-mov-title" style="margin:0 0 8px 0; font-size:14px; color:#38bdf8;">📖 Hoja 1 — Registro y Clasificador</h3>
                         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                            <input type="text" id="a2-helper-input" class="cal-input" style="flex:1; min-width:170px;" placeholder="Ej. pago trabajador, renta, filtros...">
+                            <input type="text" id="a2-helper-input" class="cal-input" style="flex:1; min-width:170px;" placeholder="Ej. pago trabajador, renta, filtros, scanner...">
                             <button type="button" onclick="window.app2AplicarClasificador()" style="background:#0284c7; color:#fff; border:1px solid #38bdf8; padding:8px 12px; border-radius:6px; font-weight:bold;">Detectar</button>
                         </div>
                         <div id="a2-helper-result" class="a2-section-guide">Escribe qué pagaste para detectar <strong>GASTO o COSTO</strong> y <strong>FIJO o VARIABLE</strong>.</div>
                         <div id="a2-categoria-guide" class="a2-section-guide"></div>
+
                         <div class="a2-grid-2" style="margin-bottom:8px;">
                             <input type="date" id="a2-mov-fecha" class="cal-input" value="${getTodayDate()}">
                             <select id="a2-mov-categoria" class="cal-input" onchange="window.app2ActualizarGuiaCategoria()"></select>
                             <input type="text" id="a2-mov-proveedor" class="cal-input" placeholder="Proveedor / tienda (opcional)">
-                            <input type="number" id="a2-mov-monto" class="cal-input" step="0.01" placeholder="Dinero que se da / monto ($)">
+                            <input type="number" id="a2-mov-monto" class="cal-input" step="0.01" placeholder="Monto ($)">
                             <select id="a2-mov-estado" class="cal-input">
                                 <option value="pagado">Pagado</option>
                                 <option value="credito_pendiente">Crédito / Pendiente</option>
                                 <option value="parcial">Pago parcial</option>
                             </select>
-                            <input type="text" id="a2-mov-concepto" class="cal-input" placeholder="Descripción: ¿para qué es el gasto?">
+                            <input type="text" id="a2-mov-concepto" class="cal-input" placeholder="Descripción del gasto">
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
                             <button type="button" id="a2-btn-guardar-mov" onclick="window.app2GuardarMovimiento()" style="background:#059669; color:#fff; border:1px solid #34d399; padding:9px 16px; border-radius:6px; font-weight:bold;">+ Sumar al día / mes</button>
                             <button type="button" id="a2-btn-cancelar-edit" onclick="window.app2LimpiarFormContabilidad()" style="display:none; background:#475569; color:#fff; border:1px solid #94a3b8; padding:9px 14px; border-radius:6px; font-weight:bold;">Cancelar edición</button>
                         </div>
                     </div>
+
                     <div class="a2-book-sheet">
                         <h3 style="margin:0 0 8px 0; font-size:14px; color:#38bdf8;">📘 Hoja 2 — Control y Movimientos</h3>
                         <div id="a2-inventario-resumen" style="margin-bottom:12px;"></div>
-                        <h4 style="margin:0 0 6px 0; font-size:13px; color:#e0f2fe;">Movimientos registrados del mes</h4>
                         <div id="a2-movimientos-list" style="margin-bottom:12px;"></div>
                         <h4 style="margin:0 0 6px 0; font-size:13px; color:#4ade80;">✅ Historial de pagos realizados (mes)</h4>
                         <div id="a2-pagos-historial-tabla"></div>
@@ -520,7 +681,7 @@
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🔐 Historial Interno Taller (Control de Ganancias)</h2>
                 <div class="a2-section-guide">
-                    Busca un cliente, toca su <strong>botón de cliente</strong> para ver sus <strong>placas</strong>, y toca una <strong>placa</strong> para ver sus <strong>facturas</strong> y marcar su <strong>ganancia ($)</strong>.
+                    Busca un cliente, toca su botón para ver sus placas, y abre la factura para ver el recibo y los archivos/comprobantes adjuntos.
                 </div>
                 <div id="a2-hist-profit-summary" class="a2-kpi-grid"></div>
                 <div id="a2-hist-month-tabs" class="a2-month-tabs"></div>
@@ -534,6 +695,143 @@
         }
     }
 
+    async function uploadComprobanteFile(ordenId, file) {
+        const supabase = db();
+        if (!supabase || !file) return { path: null, url: null, type: null };
+
+        const safeName = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
+        const archivoPath = `orden_${ordenId}/${Date.now()}_${safeName}`;
+        const tipoArchivo = file.type || 'image/jpeg';
+
+        const { error: upErr } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .upload(archivoPath, file, { upsert: true });
+
+        if (upErr) return { path: null, url: null, type: tipoArchivo, error: upErr.message };
+
+        const { data: signed } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .createSignedUrl(archivoPath, 60 * 60 * 24 * 365);
+
+        const { data: pub } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(archivoPath);
+        return { path: archivoPath, url: signed?.signedUrl || pub?.publicUrl || null, type: tipoArchivo };
+    }
+
+    async function resolveComprobanteUrl(comp) {
+        const supabase = db();
+        if (comp?.archivo_path && supabase) {
+            const { data: signed } = await supabase.storage
+                .from(STORAGE_BUCKET)
+                .createSignedUrl(comp.archivo_path, 60 * 60 * 24 * 7);
+            if (signed?.signedUrl) return signed.signedUrl;
+        }
+        return comp?.archivo_url || '';
+    }
+
+    function bindViewerAttachmentsHook() {
+        if (window.__app2ViewerHookBound) return;
+        window.__app2ViewerHookBound = true;
+
+        const origView = window.viewSavedInvoice;
+        if (typeof origView !== 'function') return;
+
+        window.viewSavedInvoice = function (invoice, backScreen = 'client-history-screen') {
+            origView.apply(this, arguments);
+
+            const backBtn = document.getElementById('viewer-back-btn');
+            if (backBtn) {
+                backBtn.disabled = false;
+                backBtn.style.display = 'inline-block';
+                backBtn.onclick = function () {
+                    if (backScreen && backScreen.startsWith('app2-')) {
+                        showApp2Screen(backScreen);
+                    } else if (typeof window.goBackFromViewer === 'function') {
+                        window.goBackFromViewer();
+                    } else {
+                        window.app2BackToMenu();
+                    }
+                };
+            }
+
+            const viewerArea = document.getElementById('viewer-content-area');
+            if (!viewerArea || !invoice) return;
+
+            const box = document.createElement('div');
+            box.id = 'app2-invoice-attachments-box';
+            box.className = 'a2-attach-box no-print';
+            box.innerHTML = `<strong style="color:#38bdf8;">📎 Comprobantes / Archivos de piezas adjuntos</strong><div style="font-size:12px; color:#94a3b8; margin-top:4px;">Buscando archivos vinculados...</div>`;
+            viewerArea.appendChild(box);
+
+            (async () => {
+                const supabase = db();
+                if (!supabase) {
+                    box.innerHTML = `<strong style="color:#38bdf8;">📎 Comprobantes / Archivos</strong><div style="font-size:12px; color:#94a3b8; margin-top:4px;">Sin conexión a Supabase.</div>`;
+                    return;
+                }
+
+                const plate = String(invoice.carDetails?.plate || '').trim().toUpperCase();
+                const vin = String(invoice.carDetails?.vin || '').trim().toUpperCase();
+                const folioKey = `INV-${String(invoice.id || '').padStart(4, '0')}`;
+                const orderMap = getPendingOrderMap();
+
+                const ordenIds = new Set();
+                if (orderMap[folioKey]) ordenIds.add(Number(orderMap[folioKey]));
+
+                let ordenesMatch = [];
+                if (plate) {
+                    const { data } = await supabase.from(TABLES.ordenes).select('id, folio_inspeccion, placa, vin').ilike('placa', plate);
+                    (data || []).forEach(o => { ordenesMatch.push(o); ordenIds.add(Number(o.id)); });
+                }
+                if (vin && !ordenesMatch.length) {
+                    const { data } = await supabase.from(TABLES.ordenes).select('id, folio_inspeccion, placa, vin').ilike('vin', vin);
+                    (data || []).forEach(o => { ordenesMatch.push(o); ordenIds.add(Number(o.id)); });
+                }
+
+                let comps = [];
+                if (ordenIds.size > 0) {
+                    const { data } = await supabase
+                        .from(TABLES.comprobantes)
+                        .select('*')
+                        .in('orden_id', Array.from(ordenIds))
+                        .order('subido_en', { ascending: false });
+                    comps = data || [];
+                }
+
+                if (!comps.length) {
+                    box.innerHTML = `
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <strong style="color:#38bdf8;">📎 Comprobantes / Archivos de piezas</strong>
+                            <button type="button" class="btn-abonar-action" onclick="window.openApp2PiezasScreen()">+ Ir a Diagnóstico & Piezas</button>
+                        </div>
+                        <div style="font-size:12px; color:#94a3b8; margin-top:6px;">No hay PDF ni foto subida para esta placa/orden todavía.</div>
+                    `;
+                    return;
+                }
+
+                const cards = await Promise.all(comps.map(async c => {
+                    const url = await resolveComprobanteUrl(c);
+                    const isImg = String(c.tipo_archivo || url || '').toLowerCase().match(/\.(png|jpg|jpeg|webp|gif)|image\//);
+                    return `
+                        <div style="background:#040811; border:1px solid #1e3a5f; border-radius:8px; padding:10px; margin-top:8px;">
+                            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:12px;">
+                                <div>
+                                    <strong>${esc(c.proveedor || 'Proveedor')}</strong>
+                                    ${c.numero_factura_proveedor ? ` • Fac #${esc(c.numero_factura_proveedor)}` : ''}
+                                    • Monto: <strong style="color:#4ade80;">${money(c.monto_pieza)}</strong>
+                                </div>
+                                ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" style="color:#38bdf8; font-weight:bold; text-decoration:underline;">Abrir archivo ↗</a>` : '<span style="color:#94a3b8;">Sin enlace</span>'}
+                            </div>
+                            ${url && isImg ? `<img src="${esc(url)}" alt="Comprobante" class="a2-attach-thumb">` : ''}
+                        </div>
+                    `;
+                }));
+
+                box.innerHTML = `<strong style="color:#38bdf8;">📎 Comprobantes / Archivos de piezas (${comps.length})</strong>${cards.join('')}`;
+            })();
+        };
+    }
+
+    /* --- FLUJO 1: DIAGNÓSTICO & PIEZAS --- */
     window.openApp2PiezasScreen = async function () {
         ensureMenuButtonsAndScreens();
         showApp2Screen('app2-piezas-screen');
@@ -592,7 +890,6 @@
         const platesArr = Object.values(platesMap).sort((a, b) => compareAZ(a.plate, b.plate));
         if (!platesArr.length) {
             box.style.display = 'none';
-            list.innerHTML = '';
             return;
         }
 
@@ -605,34 +902,11 @@
     };
 
     window.app2SelectClientePlate = function (plate, vin, vehiculo) {
-        const elPlate = document.getElementById('a2-orden-placa');
-        const elVin = document.getElementById('a2-orden-vin');
-        const elVeh = document.getElementById('a2-orden-vehiculo');
-        if (elPlate) elPlate.value = plate || '';
-        if (elVin) elVin.value = vin || '';
-        if (elVeh) elVeh.value = vehiculo || '';
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+        setVal('a2-orden-placa', plate);
+        setVal('a2-orden-vin', vin);
+        setVal('a2-orden-vehiculo', vehiculo);
     };
-
-    async function uploadComprobanteFile(ordenId, file) {
-        const supabase = db();
-        if (!supabase || !file) return { path: null, url: null, type: null };
-
-        const safeName = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
-        const archivoPath = `orden_${ordenId}/${Date.now()}_${safeName}`;
-        const tipoArchivo = file.type || 'image/jpeg';
-
-        const { error: upErr } = await supabase.storage
-            .from(STORAGE_BUCKET)
-            .upload(archivoPath, file, { upsert: true });
-
-        if (upErr) return { path: null, url: null, type: tipoArchivo, error: upErr.message };
-
-        const { data: pubData } = await supabase.storage
-            .from(STORAGE_BUCKET)
-            .createSignedUrl(archivoPath, 60 * 60 * 24 * 365);
-
-        return { path: archivoPath, url: pubData?.signedUrl || null, type: tipoArchivo };
-    }
 
     window.app2CrearOrdenDiagnostico = async function () {
         const supabase = db();
@@ -648,13 +922,15 @@
         const notasRaw = (document.getElementById('a2-orden-notas')?.value || '').trim();
         const fileInput = document.getElementById('a2-orden-file');
         const camInput = document.getElementById('a2-orden-camera');
-        const file = (camInput && camInput.files && camInput.files[0]) || (fileInput && fileInput.files && fileInput.files[0]) || null;
+        const file = (camInput?.files?.[0]) || (fileInput?.files?.[0]) || null;
 
         if (!notasRaw && !placa && !vehiculo && !clienteNombre) {
-            return alert('Ingresa al menos el cliente, placa, vehículo o descripción de la inspección.');
+            return alert('Ingresa al menos el cliente, placa, vehículo o descripción.');
         }
 
-        const notasFinal = (!clienteIdVal && clienteNombre) ? `[Cliente no registrado: ${clienteNombre}] ${notasRaw}`.trim() : notasRaw;
+        const notasFinal = (!clienteIdVal && clienteNombre)
+            ? `[Cliente no registrado: ${clienteNombre}] ${notasRaw}`.trim()
+            : notasRaw;
         const folio = 'DIAG-' + String(Date.now()).slice(-5);
 
         const { data: inserted, error } = await supabase
@@ -699,7 +975,7 @@
         if (fileInput) fileInput.value = '';
         if (camInput) camInput.value = '';
 
-        alert(`✅ Inspección ${folio} guardada como pendiente.`);
+        alert(`✅ Inspección ${folio} guardada.`);
         await window.app2CargarOrdenes();
     };
 
@@ -719,38 +995,44 @@
         }
         app2OrdenesCache = ordenes || [];
         if (!app2OrdenesCache.length) {
-            listEl.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:18px;">No hay órdenes de inspección en este filtro.</p>`;
+            listEl.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:18px;">No hay órdenes en este filtro.</p>`;
             return;
         }
 
         const { data: comprobantes } = await supabase.from(TABLES.comprobantes).select('*').order('subido_en', { ascending: false });
         app2ComprobantesCache = comprobantes || [];
         const compByOrden = {};
-        app2ComprobantesCache.forEach(c => {
+        for (const c of app2ComprobantesCache) {
             if (!compByOrden[c.orden_id]) compByOrden[c.orden_id] = [];
-            compByOrden[c.orden_id].push(c);
-        });
+            const resolvedUrl = await resolveComprobanteUrl(c);
+            compByOrden[c.orden_id].push({ ...c, resolvedUrl });
+        }
 
         listEl.innerHTML = app2OrdenesCache.map(o => {
             const comps = compByOrden[o.id] || [];
             const totalPiezas = comps.reduce((s, c) => s + (Number(c.monto_pieza) || 0), 0);
             const compsHtml = !comps.length
                 ? `<div style="font-size:11px; color:#fbbf24; margin-top:6px;">⏳ Pendiente: aún no se sube factura (PDF o foto).</div>`
-                : comps.map(c => `
-                    <div style="font-size:11px; background:#040811; border:1px solid #1e3a5f; border-radius:6px; padding:6px 8px; margin-top:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                        <span>
-                            📎 Proveedor: <strong>${esc(c.proveedor)}</strong>
-                            ${c.numero_factura_proveedor ? ` • Factura #${esc(c.numero_factura_proveedor)}` : ''}
-                            — Cantidad: <strong>${money(c.monto_pieza)}</strong>
-                            ${c.es_credito ? `<span style="color:#f87171; font-weight:bold;"> [CRÉDITO / PENDIENTE: ${money(c.saldo_pendiente_proveedor)}]</span>` : ''}
-                        </span>
-                        <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                            ${c.archivo_url ? `<a href="${esc(c.archivo_url)}" target="_blank" rel="noopener" style="color:#38bdf8; text-decoration:underline;">Abrir PDF / Foto</a>` : '<span style="color:#94a3b8;">Sin archivo</span>'}
-                            <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2EditarComprobanteModal(${c.id})">✏️ Editar</button>
-                            <button type="button" class="a2-btn-sm" style="background:#dc2626; color:#fff;" onclick="window.app2EliminarComprobante(${c.id})">🗑️</button>
-                        </span>
-                    </div>
-                `).join('');
+                : comps.map(c => {
+                    const isImg = String(c.tipo_archivo || c.resolvedUrl || '').toLowerCase().match(/\.(png|jpg|jpeg|webp|gif)|image\//);
+                    return `
+                        <div style="font-size:11px; background:#040811; border:1px solid #1e3a5f; border-radius:6px; padding:7px 9px; margin-top:6px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                                <span>
+                                    📎 Proveedor: <strong>${esc(c.proveedor)}</strong>
+                                    ${c.numero_factura_proveedor ? ` • Factura #${esc(c.numero_factura_proveedor)}` : ''}
+                                    — Cantidad: <strong>${money(c.monto_pieza)}</strong>
+                                </span>
+                                <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                    ${c.resolvedUrl ? `<a href="${esc(c.resolvedUrl)}" target="_blank" rel="noopener" style="color:#38bdf8; text-decoration:underline; font-weight:bold;">Abrir PDF / Foto</a>` : '<span style="color:#94a3b8;">Sin archivo</span>'}
+                                    <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2EditarComprobanteModal(${c.id})">✏️ Editar</button>
+                                    <button type="button" class="a2-btn-sm" style="background:#dc2626; color:#fff;" onclick="window.app2EliminarComprobante(${c.id})">🗑️</button>
+                                </span>
+                            </div>
+                            ${c.resolvedUrl && isImg ? `<img src="${esc(c.resolvedUrl)}" alt="Comprobante" class="a2-attach-thumb">` : ''}
+                        </div>
+                    `;
+                }).join('');
 
             const estadoColor = o.estado === 'convertida' ? '#22c55e' : (o.estado === 'listo_para_facturar' ? '#38bdf8' : '#f59e0b');
 
@@ -761,7 +1043,6 @@
                             <strong style="color:#fff;">${esc(o.folio_inspeccion)}</strong>
                             <span style="margin-left:8px; color:#f87171; font-weight:bold;">${esc(o.placa || 'SIN PLACA')}</span>
                             <span style="margin-left:8px; color:#cbd5e1;">${esc(o.vehiculo || '')}</span>
-                            ${o.vin ? `<div style="font-size:11px; color:#94a3b8;">VIN: ${esc(o.vin)}</div>` : ''}
                             <div style="font-size:11px; color:${estadoColor}; font-weight:bold; margin-top:3px;">Estado: ${esc(o.estado)}</div>
                         </div>
                         <div style="text-align:right; font-size:12px;">Gasto acumulado en piezas: <strong style="color:#38bdf8;">${money(totalPiezas)}</strong></div>
@@ -781,10 +1062,84 @@
         }).join('');
     };
 
+    window.app2SubirComprobanteModal = function (ordenId) {
+        let modal = document.getElementById('a2-upload-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'a2-upload-modal';
+            modal.style.cssText = 'position:fixed; inset:0; background:rgba(2,6,23,0.86); z-index:12500; display:flex; justify-content:center; align-items:center; padding:16px;';
+            document.body.appendChild(modal);
+        }
+
+        modal.innerHTML = `
+            <div style="background:#081224; border:1px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:460px; color:#e0f2fe;">
+                <h3 style="margin:0 0 12px 0; color:#38bdf8;">📤 Subir Factura de Pieza (PDF o Foto)</h3>
+                <div style="display:grid; gap:8px; margin-bottom:12px;">
+                    <input type="text" id="a2-comp-proveedor" class="cal-input" placeholder="Proveedor (ej. AutoZone)" required>
+                    <input type="text" id="a2-comp-factura" class="cal-input" placeholder="No. Factura proveedor (opcional)">
+                    <input type="number" id="a2-comp-monto" class="cal-input" step="0.01" placeholder="Cantidad / monto ($)" required>
+                    <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                        <input type="checkbox" id="a2-comp-credito"> ¿Crédito / Pendiente en la tienda?
+                    </label>
+                    <input type="date" id="a2-comp-venc" class="cal-input">
+                    <input type="file" id="a2-comp-file" accept=".pdf,image/*" class="cal-input">
+                    <label style="font-size:12px; color:#fde68a; background:#040811; border:1px solid #f59e0b; padding:7px 10px; border-radius:6px; cursor:pointer; text-align:center;">
+                        📷 Tomar Foto con Cámara
+                        <input type="file" id="a2-comp-camera" accept="image/*" capture="environment" style="display:none;" onchange="window.app2ShowCameraSelected('a2-comp-camera', 'a2-comp-cam-status')">
+                    </label>
+                    <span id="a2-comp-cam-status" style="font-size:11px; color:#4ade80;"></span>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="timer-btn timer-btn-reset" onclick="document.getElementById('a2-upload-modal').style.display='none'">Cancelar</button>
+                    <button type="button" class="btn-pay-action" onclick="window.app2GuardarComprobante(${ordenId})">Guardar Factura</button>
+                </div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+    };
+
+    window.app2GuardarComprobante = async function (ordenId) {
+        const supabase = db();
+        if (!supabase) return alert('Supabase no disponible.');
+
+        const proveedor = (document.getElementById('a2-comp-proveedor')?.value || '').trim();
+        const numFac = (document.getElementById('a2-comp-factura')?.value || '').trim();
+        const monto = parseFloat(document.getElementById('a2-comp-monto')?.value) || 0;
+        const esCredito = Boolean(document.getElementById('a2-comp-credito')?.checked);
+        const vencimiento = document.getElementById('a2-comp-venc')?.value || null;
+        const fileInput = document.getElementById('a2-comp-file');
+        const camInput = document.getElementById('a2-comp-camera');
+        const file = (camInput?.files?.[0]) || (fileInput?.files?.[0]) || null;
+
+        if (!proveedor || monto <= 0) return alert('Especifica el proveedor y la cantidad mayor a 0.');
+
+        const up = file ? await uploadComprobanteFile(ordenId, file) : { path: null, url: null, type: null };
+        if (file && up.error) return alert('Error subiendo archivo a Storage: ' + up.error);
+
+        const { error: insErr } = await supabase.from(TABLES.comprobantes).insert([{
+            orden_id: ordenId,
+            proveedor,
+            numero_factura_proveedor: numFac || null,
+            monto_pieza: monto,
+            es_credito: esCredito,
+            saldo_pendiente_proveedor: esCredito ? monto : 0,
+            fecha_vencimiento: vencimiento,
+            archivo_path: up.path,
+            archivo_url: up.url,
+            tipo_archivo: up.type
+        }]);
+
+        if (insErr) return alert('Error guardando factura: ' + insErr.message);
+
+        await supabase.from(TABLES.ordenes).update({ estado: 'listo_para_facturar' }).eq('id', ordenId);
+        document.getElementById('a2-upload-modal').style.display = 'none';
+        alert('✅ Factura guardada.');
+        await window.app2CargarOrdenes();
+    };
+
     window.app2EditarOrdenModal = function (ordenId) {
         const orden = app2OrdenesCache.find(o => Number(o.id) === Number(ordenId));
         if (!orden) return;
-
         let modal = document.getElementById('a2-edit-orden-modal');
         if (!modal) {
             modal = document.createElement('div');
@@ -792,7 +1147,6 @@
             modal.style.cssText = 'position:fixed; inset:0; background:rgba(2,6,23,0.88); z-index:12650; display:flex; justify-content:center; align-items:center; padding:16px;';
             document.body.appendChild(modal);
         }
-
         modal.innerHTML = `
             <div style="background:#081224; border:2px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:480px; color:#e0f2fe;">
                 <h3 style="margin:0 0 12px 0; color:#38bdf8;">✏️ Editar Orden ${esc(orden.folio_inspeccion)}</h3>
@@ -806,7 +1160,7 @@
                         <option value="listo_para_facturar" ${orden.estado === 'listo_para_facturar' ? 'selected' : ''}>listo_para_facturar</option>
                         <option value="convertida" ${orden.estado === 'convertida' ? 'selected' : ''}>convertida</option>
                     </select>
-                    <textarea id="a2-edit-orden-notas" rows="3" class="cal-input" placeholder="Notas / diagnóstico">${esc(orden.diagnostico_notas || '')}</textarea>
+                    <textarea id="a2-edit-orden-notas" rows="3" class="cal-input">${esc(orden.diagnostico_notas || '')}</textarea>
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
                     <button type="button" class="timer-btn timer-btn-reset" onclick="document.getElementById('a2-edit-orden-modal').style.display='none'">Cancelar</button>
@@ -835,7 +1189,7 @@
 
     window.app2EliminarOrden = async function (ordenId) {
         const supabase = db();
-        if (!supabase || !confirm('¿Eliminar esta orden de inspección y sus comprobantes?')) return;
+        if (!supabase || !confirm('¿Eliminar esta orden y sus comprobantes?')) return;
         await supabase.from(TABLES.comprobantes).delete().eq('orden_id', Number(ordenId));
         const { error } = await supabase.from(TABLES.ordenes).delete().eq('id', Number(ordenId));
         if (error) return alert('Error eliminando orden: ' + error.message);
@@ -845,7 +1199,6 @@
     window.app2EditarComprobanteModal = function (compId) {
         const comp = app2ComprobantesCache.find(c => Number(c.id) === Number(compId));
         if (!comp) return;
-
         let modal = document.getElementById('a2-edit-comp-modal');
         if (!modal) {
             modal = document.createElement('div');
@@ -853,18 +1206,13 @@
             modal.style.cssText = 'position:fixed; inset:0; background:rgba(2,6,23,0.88); z-index:12650; display:flex; justify-content:center; align-items:center; padding:16px;';
             document.body.appendChild(modal);
         }
-
         modal.innerHTML = `
             <div style="background:#081224; border:2px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:460px; color:#e0f2fe;">
                 <h3 style="margin:0 0 12px 0; color:#38bdf8;">✏️ Editar Pieza / Comprobante</h3>
                 <div style="display:grid; gap:8px; margin-bottom:12px;">
                     <input type="text" id="a2-edit-comp-prov" class="cal-input" value="${esc(comp.proveedor || '')}" placeholder="Proveedor">
                     <input type="text" id="a2-edit-comp-fac" class="cal-input" value="${esc(comp.numero_factura_proveedor || '')}" placeholder="No. Factura proveedor">
-                    <input type="number" id="a2-edit-comp-monto" class="cal-input" step="0.01" value="${esc(comp.monto_pieza ?? 0)}" placeholder="Cantidad / monto ($)">
-                    <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;">
-                        <input type="checkbox" id="a2-edit-comp-cred" ${comp.es_credito ? 'checked' : ''}> ¿Crédito / Pendiente?
-                    </label>
-                    <input type="number" id="a2-edit-comp-saldo" class="cal-input" step="0.01" value="${esc(comp.saldo_pendiente_proveedor ?? 0)}" placeholder="Saldo pendiente ($)">
+                    <input type="number" id="a2-edit-comp-monto" class="cal-input" step="0.01" value="${esc(comp.monto_pieza ?? 0)}" placeholder="Monto ($)">
                     <input type="file" id="a2-edit-comp-file" accept=".pdf,image/*" class="cal-input">
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -879,20 +1227,12 @@
     window.app2GuardarEdicionComprobante = async function (compId, ordenId) {
         const supabase = db();
         if (!supabase) return;
-        const monto = parseFloat(document.getElementById('a2-edit-comp-monto')?.value) || 0;
-        const esCredito = Boolean(document.getElementById('a2-edit-comp-cred')?.checked);
-        const saldo = esCredito ? (parseFloat(document.getElementById('a2-edit-comp-saldo')?.value) || monto) : 0;
-        const fileInput = document.getElementById('a2-edit-comp-file');
-        const file = fileInput && fileInput.files ? fileInput.files[0] : null;
-
         const payload = {
             proveedor: (document.getElementById('a2-edit-comp-prov')?.value || '').trim() || 'Proveedor sin especificar',
             numero_factura_proveedor: (document.getElementById('a2-edit-comp-fac')?.value || '').trim() || null,
-            monto_pieza: monto,
-            es_credito: esCredito,
-            saldo_pendiente_proveedor: saldo
+            monto_pieza: parseFloat(document.getElementById('a2-edit-comp-monto')?.value) || 0
         };
-
+        const file = document.getElementById('a2-edit-comp-file')?.files?.[0];
         if (file) {
             const up = await uploadComprobanteFile(ordenId, file);
             if (up.path) {
@@ -901,7 +1241,6 @@
                 payload.tipo_archivo = up.type;
             }
         }
-
         const { error } = await supabase.from(TABLES.comprobantes).update(payload).eq('id', Number(compId));
         if (error) return alert('Error actualizando comprobante: ' + error.message);
         document.getElementById('a2-edit-comp-modal').style.display = 'none';
@@ -910,97 +1249,9 @@
 
     window.app2EliminarComprobante = async function (compId) {
         const supabase = db();
-        if (!supabase || !confirm('¿Eliminar este comprobante/pieza?')) return;
+        if (!supabase || !confirm('¿Eliminar este comprobante?')) return;
         const { error } = await supabase.from(TABLES.comprobantes).delete().eq('id', Number(compId));
         if (error) return alert('Error eliminando comprobante: ' + error.message);
-        await window.app2CargarOrdenes();
-    };
-
-    window.app2SubirComprobanteModal = function (ordenId) {
-        let modal = document.getElementById('a2-upload-modal');
-        if (!modal) {
-            modal = document.createElement('div');
-            modal.id = 'a2-upload-modal';
-            modal.style.cssText = 'position:fixed; inset:0; background:rgba(2,6,23,0.86); z-index:12500; display:flex; justify-content:center; align-items:center; padding:16px;';
-            document.body.appendChild(modal);
-        }
-
-        modal.innerHTML = `
-            <div style="background:#081224; border:1px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:460px; color:#e0f2fe;">
-                <h3 style="margin:0 0 12px 0; color:#38bdf8;">📤 Subir Factura de Pieza (PDF o Foto)</h3>
-                <div style="display:grid; gap:8px; margin-bottom:12px;">
-                    <input type="text" id="a2-comp-proveedor" class="cal-input" placeholder="Proveedor al que se pidió (ej. AutoZone)" required>
-                    <input type="text" id="a2-comp-factura" class="cal-input" placeholder="No. Factura proveedor (opcional)">
-                    <input type="number" id="a2-comp-monto" class="cal-input" step="0.01" placeholder="Cantidad / monto de la factura ($)" required>
-                    <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;">
-                        <input type="checkbox" id="a2-comp-credito"> ¿Crédito / Pendiente en la tienda?
-                    </label>
-                    <input type="date" id="a2-comp-venc" class="cal-input">
-                    <input type="file" id="a2-comp-file" accept=".pdf,image/*" class="cal-input">
-                    <label style="font-size:12px; color:#fde68a; background:#040811; border:1px solid #f59e0b; padding:7px 10px; border-radius:6px; cursor:pointer; text-align:center;">
-                        📷 Tomar Foto con Cámara (Teléfono)
-                        <input type="file" id="a2-comp-camera" accept="image/*" capture="environment" style="display:none;" onchange="window.app2ShowCameraSelected('a2-comp-camera', 'a2-comp-cam-status')">
-                    </label>
-                    <span id="a2-comp-cam-status" style="font-size:11px; color:#4ade80;"></span>
-                </div>
-                <div style="display:flex; justify-content:flex-end; gap:8px;">
-                    <button type="button" class="timer-btn timer-btn-reset" onclick="document.getElementById('a2-upload-modal').style.display='none'">Cancelar</button>
-                    <button type="button" class="btn-pay-action" onclick="window.app2GuardarComprobante(${ordenId})">Guardar Factura</button>
-                </div>
-            </div>
-        `;
-        modal.style.display = 'flex';
-    };
-
-    window.app2GuardarComprobante = async function (ordenId) {
-        const supabase = db();
-        if (!supabase) return alert('Supabase no disponible.');
-
-        const proveedor = (document.getElementById('a2-comp-proveedor')?.value || '').trim();
-        const numFac = (document.getElementById('a2-comp-factura')?.value || '').trim();
-        const monto = parseFloat(document.getElementById('a2-comp-monto')?.value) || 0;
-        const esCredito = Boolean(document.getElementById('a2-comp-credito')?.checked);
-        const vencimiento = document.getElementById('a2-comp-venc')?.value || null;
-        const fileInput = document.getElementById('a2-comp-file');
-        const camInput = document.getElementById('a2-comp-camera');
-        const file = (camInput && camInput.files && camInput.files[0]) || (fileInput && fileInput.files && fileInput.files[0]) || null;
-
-        if (!proveedor || monto <= 0) return alert('Especifica el proveedor y la cantidad mayor a 0.');
-
-        const up = file ? await uploadComprobanteFile(ordenId, file) : { path: null, url: null, type: null };
-        const { error: insErr } = await supabase.from(TABLES.comprobantes).insert([{
-            orden_id: ordenId,
-            proveedor,
-            numero_factura_proveedor: numFac || null,
-            monto_pieza: monto,
-            es_credito: esCredito,
-            saldo_pendiente_proveedor: esCredito ? monto : 0,
-            fecha_vencimiento: vencimiento,
-            archivo_path: up.path,
-            archivo_url: up.url,
-            tipo_archivo: up.type
-        }]);
-
-        if (insErr) return alert('Error guardando factura: ' + insErr.message);
-
-        if (esCredito) {
-            await supabase.from(TABLES.movimientos).insert([{
-                cuenta_id: null,
-                fecha_movimiento: getTodayDate(),
-                mes_cierre: getCurrentMonthKey(),
-                concepto: `Pieza a crédito (Orden #${ordenId}) ${numFac ? '- Fac ' + numFac : ''}`.trim(),
-                proveedor,
-                monto,
-                monto_pagado: 0,
-                estado_pago: 'credito_pendiente',
-                referencia_orden_id: ordenId,
-                notas: JSON.stringify({ categoria: 'credito_proveedor', naturaleza: 'COSTO', frecuencia: 'VARIABLE', vencimiento })
-            }]);
-        }
-
-        await supabase.from(TABLES.ordenes).update({ estado: 'listo_para_facturar' }).eq('id', ordenId);
-        document.getElementById('a2-upload-modal').style.display = 'none';
-        alert('✅ Factura guardada.');
         await window.app2CargarOrdenes();
     };
 
@@ -1008,7 +1259,7 @@
         const supabase = db();
         if (!supabase) return;
         const { data: orden } = await supabase.from(TABLES.ordenes).select('*').eq('id', ordenId).single();
-        if (!orden) return alert('Orden no encontrada.');
+        if (!orden) return;
 
         let modal = document.getElementById('a2-convert-modal');
         if (!modal) {
@@ -1017,24 +1268,18 @@
             modal.style.cssText = 'position:fixed; inset:0; background:rgba(2,6,23,0.88); z-index:12600; display:flex; justify-content:center; align-items:center; padding:16px;';
             document.body.appendChild(modal);
         }
-
         const nextFolio = getNextInvoiceFolioSafe();
-
         modal.innerHTML = `
             <div style="background:#081224; border:2px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:430px; color:#e0f2fe;">
                 <h3 style="margin:0 0 8px 0; color:#38bdf8;">🧾 Convertir ${esc(orden.folio_inspeccion)} a Factura</h3>
-                <p style="font-size:12px; color:#cbd5e1; margin:0 0 12px 0;">
-                    Siguiente recibo del contador: <strong>${esc(nextFolio)}</strong><br>
-                    Placa: <strong>${esc(orden.placa || 'N/A')}</strong> • Vehículo: <strong>${esc(orden.vehiculo || 'N/A')}</strong>
-                </p>
-                <label style="font-size:12px; color:#94a3b8; display:block; margin-bottom:4px;">Estado inicial de la factura:</label>
+                <p style="font-size:12px; color:#cbd5e1; margin:0 0 12px 0;">Folio: <strong>${esc(nextFolio)}</strong> • Placa: <strong>${esc(orden.placa || 'N/A')}</strong></p>
                 <select id="a2-convert-status" class="cal-input" style="width:100%; margin-bottom:14px;">
                     <option value="paid">Pagada</option>
                     <option value="pending">Pendiente</option>
                 </select>
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
                     <button type="button" class="timer-btn timer-btn-reset" onclick="document.getElementById('a2-convert-modal').style.display='none'">Cancelar</button>
-                    <button type="button" class="btn-pay-action" onclick="window.app2ConfirmarConvertirFactura(${orden.id})">Abrir Plantilla de Factura</button>
+                    <button type="button" class="btn-pay-action" onclick="window.app2ConfirmarConvertirFactura(${orden.id})">Abrir Plantilla</button>
                 </div>
             </div>
         `;
@@ -1049,94 +1294,54 @@
 
         const status = document.getElementById('a2-convert-status')?.value || 'pending';
         const nextFolio = getNextInvoiceFolioSafe();
-        const draft = {
-            orderId: orden.id,
-            folio: orden.folio_inspeccion,
-            nextReceiptFolio: nextFolio,
-            clienteId: orden.cliente_id,
-            placa: orden.placa || '',
-            vin: orden.vin || '',
-            vehiculo: orden.vehiculo || '',
-            notas: orden.diagnostico_notas || '',
-            status
-        };
-
+        const draft = { orderId: orden.id, placa: orden.placa || '', vin: orden.vin || '', vehiculo: orden.vehiculo || '', status };
         try {
             sessionStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify(draft));
             localStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify(draft));
         } catch (e) {}
         setPendingOrderForFolio(nextFolio, orden.id);
 
-        const modal = document.getElementById('a2-convert-modal');
-        if (modal) modal.style.display = 'none';
-
+        document.getElementById('a2-convert-modal').style.display = 'none';
         hideAllApp2Screens();
-        document.querySelectorAll('.screen').forEach(s => {
-            s.classList.remove('active');
-            s.style.display = '';
-        });
+        document.querySelectorAll('.screen').forEach(s => { s.classList.remove('active'); s.style.display = ''; });
 
-        const clients = getClientsSafe();
-        const matchedClient = orden.cliente_id ? clients.find(c => Number(c.id) === Number(orden.cliente_id)) : null;
-
-        if (matchedClient && typeof window.startInvoiceForClient === 'function') {
-            await window.startInvoiceForClient(matchedClient.id, status);
-        } else if (typeof window.showScreen === 'function') {
-            await window.showScreen('invoice-content');
-        } else {
-            const invScreen = document.getElementById('invoice-content');
-            if (invScreen) { invScreen.classList.add('active'); invScreen.style.display = 'block'; }
-        }
+        const client = orden.cliente_id ? getClientsSafe().find(c => Number(c.id) === Number(orden.cliente_id)) : null;
+        if (client && typeof window.startInvoiceForClient === 'function') await window.startInvoiceForClient(client.id, status);
+        else if (typeof window.showScreen === 'function') await window.showScreen('invoice-content');
 
         setTimeout(() => {
             const invNumEl = document.getElementById('invoiceNumberDisplay');
             if (invNumEl) invNumEl.textContent = nextFolio;
-
-            const setVal = (id, val) => { const el = document.getElementById(id); if (el && val) el.value = val; };
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
             setVal('car-plate', draft.placa);
             setVal('car-vin', draft.vin);
-            if (draft.vehiculo) {
-                const parts = draft.vehiculo.split(' ');
-                if (parts[0] && /^\d{4}$/.test(parts[0])) {
-                    setVal('car-year', parts[0]);
-                    setVal('car-make', parts[1] || '');
-                    setVal('car-model', parts.slice(2).join(' ') || '');
-                } else {
-                    setVal('car-make', draft.vehiculo);
-                }
-            }
-            const statusSelect = document.getElementById('invoice-status') || document.getElementById('payment-status');
-            if (statusSelect) statusSelect.value = status === 'paid' ? 'Paid' : 'Pending';
-        }, 220);
+        }, 200);
     };
 
     function bindReceiptConversionHook() {
         if (window.__app2ConversionHookBound) return;
         window.__app2ConversionHookBound = true;
-
         const origGuardar = window.guardarReciboEnSupabase;
-        if (typeof origGuardar === 'function') {
-            window.guardarReciboEnSupabase = async function (invoiceData) {
-                const res = await origGuardar.apply(this, arguments);
-                try {
-                    const supabase = db();
-                    const draftRaw = sessionStorage.getItem(PENDING_DRAFT_KEY) || localStorage.getItem(PENDING_DRAFT_KEY);
-                    const draft = draftRaw ? JSON.parse(draftRaw) : null;
-                    const folioKey = `INV-${String(invoiceData?.id || '').padStart(4, '0')}`;
-                    const orderMap = getPendingOrderMap();
-                    const orderId = (draft && draft.orderId) || orderMap[folioKey] || null;
-
-                    if (supabase && orderId) {
-                        await supabase.from(TABLES.ordenes).update({ estado: 'convertida' }).eq('id', Number(orderId));
-                        sessionStorage.removeItem(PENDING_DRAFT_KEY);
-                        localStorage.removeItem(PENDING_DRAFT_KEY);
-                    }
-                } catch (e) {}
-                return res;
-            };
-        }
+        if (typeof origGuardar !== 'function') return;
+        window.guardarReciboEnSupabase = async function (invoiceData) {
+            const res = await origGuardar.apply(this, arguments);
+            try {
+                const supabase = db();
+                const draftRaw = sessionStorage.getItem(PENDING_DRAFT_KEY) || localStorage.getItem(PENDING_DRAFT_KEY);
+                const draft = draftRaw ? JSON.parse(draftRaw) : null;
+                const folioKey = `INV-${String(invoiceData?.id || '').padStart(4, '0')}`;
+                const orderId = draft?.orderId || getPendingOrderMap()[folioKey] || null;
+                if (supabase && orderId) {
+                    await supabase.from(TABLES.ordenes).update({ estado: 'convertida' }).eq('id', Number(orderId));
+                    sessionStorage.removeItem(PENDING_DRAFT_KEY);
+                    localStorage.removeItem(PENDING_DRAFT_KEY);
+                }
+            } catch (e) {}
+            return res;
+        };
     }
 
+    /* --- FLUJO 2: CONTABILIDAD MENSUAL --- */
     window.openApp2ContabilidadScreen = async function () {
         ensureMenuButtonsAndScreens();
         showApp2Screen('app2-contabilidad-screen');
@@ -1150,12 +1355,10 @@
         const box = document.getElementById('a2-conta-quick-months');
         const current = document.getElementById('a2-conta-mes')?.value || getCurrentMonthKey();
         if (!box) return;
-        const list = [-2, -1, 0, 1, 2].map(d => shiftMonthKey(getCurrentMonthKey(), d));
-        box.innerHTML = list.map(mk => `
-            <button type="button" class="a2-month-btn ${mk === current ? 'active' : ''}" onclick="window.app2SelectMonth('${mk}')">
-                ${esc(formatMonthShort(mk))}
-            </button>
-        `).join('');
+        box.innerHTML = [-2, -1, 0, 1, 2].map(d => {
+            const mk = shiftMonthKey(getCurrentMonthKey(), d);
+            return `<button type="button" class="a2-month-btn ${mk === current ? 'active' : ''}" onclick="window.app2SelectMonth('${mk}')">${esc(formatMonthShort(mk))}</button>`;
+        }).join('');
     }
 
     window.app2SelectMonth = async function (mk) {
@@ -1176,9 +1379,7 @@
     function poblarCategoriasContabilidad() {
         const sel = document.getElementById('a2-mov-categoria');
         if (!sel) return;
-        sel.innerHTML = EXPENSE_CATEGORIES.map(cat =>
-            `<option value="${cat.id}">${esc(cat.label)} — [${cat.naturaleza} / ${cat.frecuencia}]</option>`
-        ).join('');
+        sel.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.id}">${esc(c.label)} — [${c.naturaleza} / ${c.frecuencia}]</option>`).join('');
     }
 
     window.app2ActualizarGuiaCategoria = function () {
@@ -1186,9 +1387,7 @@
         const guide = document.getElementById('a2-categoria-guide');
         if (!sel || !guide) return;
         const meta = getCategoryMeta(sel.value);
-        guide.innerHTML = `<strong>${esc(meta.label)}:</strong> ${esc(meta.guide)} ` +
-            `<span class="a2-pill">${meta.naturaleza}</span> ` +
-            `<span class="a2-pill ${meta.frecuencia === 'FIJO' ? 'a2-pill-fixed' : 'a2-pill-var'}">${meta.frecuencia}</span>`;
+        guide.innerHTML = `<strong>${esc(meta.label)}:</strong> ${esc(meta.guide)} <span class="a2-pill">${meta.naturaleza}</span> <span class="a2-pill ${meta.frecuencia === 'FIJO' ? 'a2-pill-fixed' : 'a2-pill-var'}">${meta.frecuencia}</span>`;
     };
 
     window.app2AplicarClasificador = function () {
@@ -1197,20 +1396,16 @@
         const sel = document.getElementById('a2-mov-categoria');
         if (!input || !res || !sel) return;
         const txt = input.value.trim();
-        if (!txt) return alert('Escribe qué vas a registrar para detectarlo.');
-        const catId = inferCategoryFromHelper(txt);
-        const meta = getCategoryMeta(catId);
-        sel.value = catId;
+        if (!txt) return alert('Escribe qué vas a registrar.');
+        const meta = getCategoryMeta(inferCategoryFromHelper(txt));
+        sel.value = meta.id;
         window.app2ActualizarGuiaCategoria();
         res.innerHTML = `Detectado: <strong>${esc(meta.label)}</strong> → <strong>${meta.naturaleza}</strong> / <strong>${meta.frecuencia}</strong>.`;
     };
 
     window.app2LimpiarFormContabilidad = function () {
         app2EditingMovId = null;
-        ['a2-helper-input', 'a2-mov-proveedor', 'a2-mov-monto', 'a2-mov-concepto'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.value = '';
-        });
+        ['a2-helper-input', 'a2-mov-proveedor', 'a2-mov-monto', 'a2-mov-concepto'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
         document.getElementById('a2-mov-estado').value = 'pagado';
         document.getElementById('a2-mov-fecha').value = getTodayDate();
         document.getElementById('a2-form-mov-title').textContent = '📖 Hoja 1 — Registro y Clasificador';
@@ -1220,11 +1415,16 @@
 
     function parseMovMeta(mov) {
         let parsed = {};
-        if (mov && mov.notas) {
+        if (mov?.notas) {
             try { const obj = JSON.parse(mov.notas); if (obj && typeof obj === 'object') parsed = obj; } catch (e) {}
         }
         const cat = getCategoryMeta(parsed.categoria || inferCategoryFromHelper(mov.concepto || ''));
-        return { categoriaId: cat.id, categoriaLabel: cat.label, naturaleza: parsed.naturaleza || cat.naturaleza, frecuencia: parsed.frecuencia || cat.frecuencia };
+        return {
+            categoriaId: cat.id,
+            categoriaLabel: cat.label,
+            naturaleza: parsed.naturaleza || cat.naturaleza,
+            frecuencia: parsed.frecuencia || cat.frecuencia
+        };
     }
 
     window.app2GuardarMovimiento = async function () {
@@ -1232,8 +1432,7 @@
         if (!supabase) return;
         const fecha = document.getElementById('a2-mov-fecha')?.value || getTodayDate();
         const mesCierre = fecha.slice(0, 7);
-        const catId = document.getElementById('a2-mov-categoria')?.value || 'otros_servicios';
-        const meta = getCategoryMeta(catId);
+        const meta = getCategoryMeta(document.getElementById('a2-mov-categoria')?.value || 'otros_servicios');
         const proveedor = (document.getElementById('a2-mov-proveedor')?.value || '').trim();
         const monto = parseFloat(document.getElementById('a2-mov-monto')?.value) || 0;
         const estadoPago = document.getElementById('a2-mov-estado')?.value || 'pagado';
@@ -1249,7 +1448,7 @@
             monto_pagado: estadoPago === 'pagado' ? monto : 0,
             estado_pago: estadoPago,
             fecha_pago: estadoPago === 'pagado' ? new Date().toISOString() : null,
-            notas: JSON.stringify({ categoria: meta.id, naturaleza: meta.naturaleza, frecuencia: meta.frecuencia, texto: concepto })
+            notas: JSON.stringify({ categoria: meta.id, naturaleza: meta.naturaleza, frecuencia: meta.frecuencia })
         };
 
         if (app2EditingMovId) {
@@ -1287,7 +1486,7 @@
 
     window.app2EliminarMovimiento = async function (movId) {
         const supabase = db();
-        if (!supabase || !confirm('¿Seguro que deseas eliminar este movimiento de contabilidad?')) return;
+        if (!supabase || !confirm('¿Eliminar este movimiento?')) return;
         const { error } = await supabase.from(TABLES.movimientos).delete().eq('id', movId);
         if (error) return alert('Error eliminando: ' + error.message);
         if (app2EditingMovId === movId) window.app2LimpiarFormContabilidad();
@@ -1300,28 +1499,24 @@
         const hoy = getTodayDate();
         const { error } = await supabase.from(TABLES.movimientos).update({ estado_pago: 'pagado', monto_pagado: montoTotal, fecha_pago: new Date().toISOString() }).eq('id', movId);
         if (error) return alert('Error: ' + error.message);
-        recordPaidLog({ id: movId, month: document.getElementById('a2-conta-mes')?.value || getCurrentMonthKey(), concepto: concepto || 'Pago', monto: montoTotal, paidAt: hoy });
+        recordPaidLog({ id: movId, month: document.getElementById('a2-conta-mes')?.value || getCurrentMonthKey(), concepto, monto: montoTotal, paidAt: hoy });
         await window.app2CargarContabilidad();
     };
 
     function calcularIngresosYGananciaMes(mes) {
-        const clients = getClientsSafe();
         const marks = getProfitMarks();
         let facturado = 0;
         let gananciaMarcada = 0;
-
-        clients.forEach(c => {
+        getClientsSafe().forEach(c => {
             (c.invoices || []).forEach(inv => {
                 if (!inv || inv.archived || inv.docMode === 'inspection') return;
                 if (extractMonthKey(inv.paidAt || inv.date) === mes) {
-                    const total = parseFloat(String(inv.totalDue || '0').replace(/[^0-9.-]+/g, '')) || 0;
-                    facturado += total;
-                    const markKey = `${c.id}_${inv.id}`;
-                    if (marks[markKey] !== undefined) gananciaMarcada += Number(marks[markKey]) || 0;
+                    facturado += parseFloat(String(inv.totalDue || '0').replace(/[^0-9.-]+/g, '')) || 0;
+                    const key = `${c.id}_${inv.id}`;
+                    if (marks[key] !== undefined) gananciaMarcada += Number(marks[key]) || 0;
                 }
             });
         });
-
         return { facturado, gananciaMarcada };
     }
 
@@ -1335,7 +1530,6 @@
         if (!supabase || !kpisEl || !invEl || !listEl || !paidTblEl) return;
 
         renderQuickMonths();
-
         const { data: movs, error } = await supabase.from(TABLES.movimientos).select('*').eq('mes_cierre', mes).order('fecha_movimiento', { ascending: false });
         if (error) { listEl.innerHTML = `<p style="color:#ff6b6b;">Error: ${esc(error.message)}</p>`; return; }
 
@@ -1371,10 +1565,7 @@
         `;
 
         const catRows = Object.values(byCat).map(c => `<tr><td>${esc(c.label)}</td><td><span class="a2-pill">${esc(c.naturaleza)}</span></td><td>${c.count}</td><td style="text-align:right; font-weight:bold;">${money(c.total)}</td></tr>`).join('');
-        invEl.innerHTML = `
-            <div style="font-size:11px; color:#bae6fd; margin-bottom:6px;">Gastos: <strong>${money(gastos)}</strong> • Costos: <strong>${money(costos)}</strong> • Total: <strong>${money(fijos + variables)}</strong></div>
-            <table class="a2-table"><thead><tr><th>Apartado</th><th>Tipo</th><th>Mov.</th><th style="text-align:right;">Total</th></tr></thead><tbody>${catRows || '<tr><td colspan="4" style="text-align:center; color:#94a3b8;">Sin datos en este mes</td></tr>'}</tbody></table>
-        `;
+        invEl.innerHTML = `<div style="font-size:11px; color:#bae6fd; margin-bottom:6px;">Gastos: <strong>${money(gastos)}</strong> • Costos: <strong>${money(costos)}</strong> • Total: <strong>${money(fijos + variables)}</strong></div><table class="a2-table"><thead><tr><th>Apartado</th><th>Tipo</th><th>Mov.</th><th style="text-align:right;">Total</th></tr></thead><tbody>${catRows || '<tr><td colspan="4" style="text-align:center; color:#94a3b8;">Sin datos</td></tr>'}</tbody></table>`;
 
         listEl.innerHTML = !rows.length
             ? `<p style="color:#94a3b8; text-align:center; padding:10px;">Sin movimientos en ${esc(formatMonthLabel(mes))}.</p>`
@@ -1386,11 +1577,7 @@
                 return `
                     <div style="background:#040811; border:1px solid #163252; border-radius:8px; padding:9px; margin-bottom:7px;">
                         <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                            <div>
-                                <strong style="color:#fff;">${esc(m.concepto)}</strong>
-                                <span class="a2-pill" style="margin-left:5px;">${meta.naturaleza}</span>
-                                <div style="font-size:11px; color:#94a3b8; margin-top:2px;">${esc(m.fecha_movimiento)} • ${esc(meta.categoriaLabel)} ${m.proveedor ? `• Prov: ${esc(m.proveedor)}` : ''}</div>
-                            </div>
+                            <div><strong style="color:#fff;">${esc(m.concepto)}</strong> <span class="a2-pill">${meta.naturaleza}</span><div style="font-size:11px; color:#94a3b8;">${esc(m.fecha_movimiento)} • ${esc(meta.categoriaLabel)}</div></div>
                             <strong style="color:${pend ? '#f87171' : '#4ade80'};">${money(m.monto)}</strong>
                         </div>
                         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:7px;">
@@ -1404,54 +1591,46 @@
 
         paidTblEl.innerHTML = !paidRows.length
             ? `<div style="font-size:11px; color:#94a3b8;">Sin pagos marcados en este mes.</div>`
-            : `<table class="a2-table"><thead><tr><th>Trabajador / Concepto</th><th>Estado</th><th>Monto</th><th>Fecha pago</th></tr></thead><tbody>` +
-              paidRows.map(p => `<tr><td>${esc(p.concepto)}</td><td style="color:#4ade80; font-weight:bold;">Pagado</td><td>${money(p.monto)}</td><td>${esc(p.fechaPago)}</td></tr>`).join('') +
-              `</tbody></table>`;
+            : `<table class="a2-table"><thead><tr><th>Concepto</th><th>Estado</th><th>Monto</th><th>Fecha</th></tr></thead><tbody>${paidRows.map(p => `<tr><td>${esc(p.concepto)}</td><td style="color:#4ade80; font-weight:bold;">Pagado</td><td>${money(p.monto)}</td><td>${esc(p.fechaPago)}</td></tr>`).join('')}</tbody></table>`;
     };
 
+    /* --- FLUJO 3: HISTORIAL INTERNO TALLER --- */
     window.openApp2HistorialScreen = async function () {
         ensureMenuButtonsAndScreens();
         showApp2Screen('app2-historial-screen');
         await window.app2CargarHistorial();
     };
 
-    window.app2SetHistMonth = function (monthKey) {
-        app2HistMonthFilter = monthKey || 'ALL';
-        window.app2CargarHistorial();
-    };
+    window.app2SetHistMonth = function (monthKey) { app2HistMonthFilter = monthKey || 'ALL'; window.app2CargarHistorial(); };
+    window.app2ToggleClienteGroup = function (clientKey) { if (app2ExpandedClients.has(clientKey)) app2ExpandedClients.delete(clientKey); else app2ExpandedClients.add(clientKey); window.app2CargarHistorial(); };
+    window.app2TogglePlateGroup = function (plateKey) { if (app2ExpandedPlates.has(plateKey)) app2ExpandedPlates.delete(plateKey); else app2ExpandedPlates.add(plateKey); window.app2CargarHistorial(); };
 
-    window.app2ToggleClienteGroup = function (clientKey) {
-        if (app2ExpandedClients.has(clientKey)) app2ExpandedClients.delete(clientKey);
-        else app2ExpandedClients.add(clientKey);
-        window.app2CargarHistorial();
-    };
-
-    window.app2TogglePlateGroup = function (plateKey) {
-        if (app2ExpandedPlates.has(plateKey)) app2ExpandedPlates.delete(plateKey);
-        else app2ExpandedPlates.add(plateKey);
-        window.app2CargarHistorial();
-    };
-
-    window.app2EditarFacturaDesdeHistorial = function (clientId, invoiceId) {
-        const clients = getClientsSafe();
-        const client = clients.find(c => Number(c.id) === Number(clientId));
+    window.app2VerFacturaDesdeHistorial = function (clientId, invoiceId) {
+        const client = getClientsSafe().find(c => Number(c.id) === Number(clientId));
         if (!client) return;
         const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
         if (!inv) return;
-
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
         hideAllApp2Screens();
+        if (typeof window.viewSavedInvoice === 'function') window.viewSavedInvoice(inv, 'app2-historial-screen');
+    };
 
+    window.app2EditarFacturaDesdeHistorial = function (clientId, invoiceId) {
+        const client = getClientsSafe().find(c => Number(c.id) === Number(clientId));
+        if (!client) return;
+        const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
+        if (!inv) return;
+        window.currentClient = client;
+        window.currentlyViewedInvoice = inv;
+        hideAllApp2Screens();
+        document.querySelectorAll('.screen').forEach(s => { s.classList.remove('active'); s.style.display = ''; });
         if (typeof window.editSavedInvoice === 'function') window.editSavedInvoice();
-        else if (typeof window.viewSavedInvoice === 'function') window.viewSavedInvoice(inv, 'app2-historial-screen');
     };
 
     window.app2GuardarGananciaInline = function (markKey, inputId) {
-        const input = document.getElementById(inputId);
-        if (!input) return;
-        const val = parseFloat(input.value);
-        if (isNaN(val) || val < 0) return alert('Ingresa un monto de ganancia válido.');
+        const val = parseFloat(document.getElementById(inputId)?.value);
+        if (isNaN(val) || val < 0) return alert('Ingresa un monto válido.');
         const marks = getProfitMarks();
         marks[markKey] = Number(val.toFixed(2));
         saveProfitMarks(marks);
@@ -1466,13 +1645,11 @@
 
         const qCliente = (document.getElementById('a2-hist-buscar-cliente')?.value || '').toLowerCase().trim();
         const qGeneral = (document.getElementById('a2-hist-buscar')?.value || '').toLowerCase().trim();
-        const clients = getClientsSafe();
         const marks = getProfitMarks();
-
         const registros = [];
         const monthsSet = new Set();
 
-        clients.forEach(c => {
+        getClientsSafe().forEach(c => {
             (c.invoices || []).forEach(inv => {
                 if (!inv || inv.archived || inv.docMode === 'inspection') return;
                 const monthKey = extractMonthKey(inv.paidAt || inv.date);
@@ -1486,20 +1663,16 @@
 
         const sortedMonths = Array.from(monthsSet).sort((a, b) => b.localeCompare(a));
         tabsEl.innerHTML = [`<button type="button" class="a2-month-btn ${app2HistMonthFilter === 'ALL' ? 'active' : ''}" onclick="window.app2SetHistMonth('ALL')">Todos</button>`]
-            .concat(sortedMonths.map(mk => `
-                <button type="button" class="a2-month-btn ${app2HistMonthFilter === mk ? 'active' : ''}" onclick="window.app2SetHistMonth('${esc(mk)}')">
-                    📅 ${esc(formatMonthLabel(mk))}
-                </button>
-            `)).join('');
+            .concat(sortedMonths.map(mk => `<button type="button" class="a2-month-btn ${app2HistMonthFilter === mk ? 'active' : ''}" onclick="window.app2SetHistMonth('${esc(mk)}')">📅 ${esc(formatMonthLabel(mk))}</button>`)).join('');
 
         const filtrados = registros.filter(r => {
             if (app2HistMonthFilter !== 'ALL' && r.monthKey !== app2HistMonthFilter) return false;
-            const clientName = String(r.client.name || '').toLowerCase();
-            if (qCliente && !clientName.includes(qCliente)) return false;
+            const cName = String(r.client.name || '').toLowerCase();
+            if (qCliente && !cName.includes(qCliente)) return false;
             if (!qGeneral) return true;
             const plate = String(r.inv.carDetails?.plate || '').toLowerCase();
             const folio = `inv-${String(r.inv.id).padStart(4, '0')}`;
-            return clientName.includes(qGeneral) || plate.includes(qGeneral) || folio.includes(qGeneral);
+            return cName.includes(qGeneral) || plate.includes(qGeneral) || folio.includes(qGeneral);
         });
 
         const totalFacturado = filtrados.reduce((s, r) => s + r.total, 0);
@@ -1510,29 +1683,18 @@
         filtrados.forEach(r => {
             const cKey = normalizeClientKey(r.client.name);
             if (!groupedClientsMap[cKey]) {
-                groupedClientsMap[cKey] = {
-                    key: cKey,
-                    name: String(r.client.name || 'Sin cliente').trim(),
-                    totalFacturado: 0,
-                    totalGanancia: 0,
-                    platesMap: {}
-                };
+                groupedClientsMap[cKey] = { key: cKey, name: String(r.client.name || 'Sin cliente').trim(), totalFacturado: 0, platesMap: {} };
             }
             groupedClientsMap[cKey].totalFacturado += r.total;
-            groupedClientsMap[cKey].totalGanancia += (r.profit || 0);
-
             const plate = String(r.inv.carDetails?.plate || 'SIN PLACA').trim().toUpperCase();
-            if (!groupedClientsMap[cKey].platesMap[plate]) {
-                groupedClientsMap[cKey].platesMap[plate] = { plate, total: 0, invoices: [] };
-            }
+            if (!groupedClientsMap[cKey].platesMap[plate]) groupedClientsMap[cKey].platesMap[plate] = { plate, total: 0, invoices: [] };
             groupedClientsMap[cKey].platesMap[plate].total += r.total;
             groupedClientsMap[cKey].platesMap[plate].invoices.push(r);
         });
 
         const groupedClients = Object.values(groupedClientsMap).sort((a, b) => compareAZ(a.name, b.name));
-
         sumEl.innerHTML = `
-            <div class="a2-kpi-card"><div class="a2-kpi-label">Clientes (${esc(formatMonthLabel(app2HistMonthFilter))})</div><div class="a2-kpi-val">${groupedClients.length}</div></div>
+            <div class="a2-kpi-card"><div class="a2-kpi-label">Clientes</div><div class="a2-kpi-val">${groupedClients.length}</div></div>
             <div class="a2-kpi-card"><div class="a2-kpi-label">Recibos / Marcados</div><div class="a2-kpi-val">${filtrados.length} / ${marcadosCount}</div></div>
             <div class="a2-kpi-card"><div class="a2-kpi-label">Total cobrado</div><div class="a2-kpi-val">${money(totalFacturado)}</div></div>
             <div class="a2-kpi-card"><div class="a2-kpi-label">Ganancia marcada</div><div class="a2-kpi-val" style="color:#4ade80;">${money(totalGanancia)}</div></div>
@@ -1544,11 +1706,9 @@
         }
 
         const autoOpenClient = (qCliente.length > 0 || qGeneral.length > 0);
-
         listEl.innerHTML = groupedClients.map(group => {
             const isClientOpen = autoOpenClient || app2ExpandedClients.has(group.key);
             const plates = Object.values(group.platesMap).sort((a, b) => compareAZ(a.plate, b.plate));
-
             return `
                 <div class="a2-panel" style="padding:10px 12px; margin-bottom:9px;">
                     <button type="button" class="a2-client-btn ${isClientOpen ? 'open' : ''}" onclick="window.app2ToggleClienteGroup('${esc(group.key)}')">
@@ -1560,37 +1720,31 @@
                             ${plates.map(pObj => {
                                 const plateKey = `${group.key}__${pObj.plate}`;
                                 const isPlateOpen = qGeneral.length > 0 || app2ExpandedPlates.has(plateKey);
-
                                 return `
                                     <button type="button" class="a2-plate-toggle-btn ${isPlateOpen ? 'open' : ''}" onclick="window.app2TogglePlateGroup('${esc(plateKey)}')">
                                         <span>🚗 [${esc(pObj.plate)}] <span class="a2-pill" style="margin-left:6px;">${pObj.invoices.length} factura(s)</span></span>
                                         <span>${money(pObj.total)} ${isPlateOpen ? '▲' : '▼'}</span>
                                     </button>
-                                    ${isPlateOpen ? `
-                                        <div>
-                                            ${pObj.invoices.map(r => {
-                                                const folio = `INV-${String(r.inv.id).padStart(4, '0')}`;
-                                                const inputId = `a2-profit-${r.key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-                                                const veh = [r.inv.carDetails?.year, r.inv.carDetails?.make, r.inv.carDetails?.model].filter(Boolean).join(' ') || 'Vehículo';
-                                                return `
-                                                    <div class="a2-inv-card">
-                                                        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
-                                                            <div>
-                                                                <strong style="color:#38bdf8;">${folio}</strong> • ${esc(veh)} • Fecha: ${esc(r.inv.paidAt || r.inv.date || '')}
-                                                            </div>
-                                                            <strong>Total: ${money(r.total)}</strong>
-                                                        </div>
-                                                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                                            <label for="${inputId}" style="color:#4ade80; font-weight:bold;">Ganancia ($):</label>
-                                                            <input id="${inputId}" type="number" step="0.01" min="0" class="cal-input" style="width:130px;" value="${r.profit !== null ? esc(r.profit) : ''}">
-                                                            <button type="button" class="btn-pay-action" onclick="window.app2GuardarGananciaInline('${esc(r.key)}', '${inputId}')">Guardar ganancia</button>
-                                                            <button type="button" class="btn-abonar-action" onclick="window.app2EditarFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">✏️ Editar factura</button>
-                                                        </div>
-                                                    </div>
-                                                `;
-                                            }).join('')}
-                                        </div>
-                                    ` : ''}
+                                    ${isPlateOpen ? pObj.invoices.map(r => {
+                                        const folio = `INV-${String(r.inv.id).padStart(4, '0')}`;
+                                        const inputId = `a2-profit-${r.key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+                                        const veh = [r.inv.carDetails?.year, r.inv.carDetails?.make, r.inv.carDetails?.model].filter(Boolean).join(' ') || 'Vehículo';
+                                        return `
+                                            <div class="a2-inv-card">
+                                                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                                                    <div><strong style="color:#38bdf8;">${folio}</strong> • ${esc(veh)} • Fecha: ${esc(r.inv.paidAt || r.inv.date || '')}</div>
+                                                    <strong>Total: ${money(r.total)}</strong>
+                                                </div>
+                                                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                                    <label for="${inputId}" style="color:#4ade80; font-weight:bold;">Ganancia ($):</label>
+                                                    <input id="${inputId}" type="number" step="0.01" min="0" class="cal-input" style="width:130px;" value="${r.profit !== null ? esc(r.profit) : ''}">
+                                                    <button type="button" class="btn-pay-action" onclick="window.app2GuardarGananciaInline('${esc(r.key)}', '${inputId}')">Guardar ganancia</button>
+                                                    <button type="button" class="btn-invoice-link" onclick="window.app2VerFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">👁️ Ver factura y archivos</button>
+                                                    <button type="button" class="btn-abonar-action" onclick="window.app2EditarFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">✏️ Editar</button>
+                                                </div>
+                                            </div>
+                                        `;
+                                    }).join('') : ''}
                                 `;
                             }).join('')}
                         </div>
@@ -1603,105 +1757,67 @@
     window.app2OrdenarProfitsScreen = function () {
         const listContainer = document.getElementById('profits-list-container');
         if (!listContainer) return;
-
         const clients = getClientsSafe();
         const invLookup = {};
-        clients.forEach(c => {
-            (c.invoices || []).forEach(inv => {
-                invLookup[`${c.id}_${inv.id}`] = { client: c, inv };
-            });
-        });
+        clients.forEach(c => (c.invoices || []).forEach(inv => { invLookup[`${c.id}_${inv.id}`] = { client: c, inv }; }));
 
-        const cards = Array.from(listContainer.querySelectorAll('.month-group-card'));
-        cards.forEach(card => {
+        listContainer.querySelectorAll('.month-group-card').forEach(card => {
             const body = card.querySelector('.month-group-body');
             if (!body) return;
             const rows = Array.from(body.querySelectorAll('.month-work-row'));
             if (!rows.length) return;
-
             const enriched = rows.map(row => {
                 const txt = row.textContent || '';
                 const invMatch = txt.match(/INV-(\d+)/i);
                 const folioNum = invMatch ? parseInt(invMatch[1], 10) : null;
-                let found = null;
-                if (folioNum !== null) found = Object.values(invLookup).find(x => Number(x.inv?.id) === folioNum) || null;
+                const found = folioNum !== null ? Object.values(invLookup).find(x => Number(x.inv?.id) === folioNum) || null : null;
                 const plate = String(found?.inv?.carDetails?.plate || 'SIN PLACA').trim().toUpperCase();
                 const clientName = String(found?.client?.name || txt.split('—')[1]?.split('|')[0] || 'Cliente').trim();
-                const folioStr = found ? `INV-${String(found.inv.id).padStart(4, '0')}` : (invMatch ? invMatch[0].toUpperCase() : '');
-
-                if (!row.querySelector('.a2-plate-client-tag')) {
-                    const firstDiv = row.querySelector('div');
-                    if (firstDiv) {
-                        const tag = document.createElement('span');
-                        tag.className = 'a2-plate-client-tag';
-                        tag.style.cssText = 'margin-left:8px; color:#f87171; font-weight:bold; font-size:11px;';
-                        tag.textContent = `[${plate}] • ${clientName}${folioStr ? ` (${folioStr})` : ''}`;
-                        firstDiv.appendChild(tag);
-                    }
-                }
                 return { row, plate, clientName };
             });
-
             enriched.sort((a, b) => compareAZ(a.plate, b.plate) || compareAZ(a.clientName, b.clientName));
-            enriched.forEach(x => body.appendChild(x.row));
+            enriched.forEach(item => body.appendChild(item.row));
         });
     };
 
-    function bindProfitsScreenHook() {
-        if (window.__app2ProfitsHookBound) return;
-        window.__app2ProfitsHookBound = true;
+    function installMenuHooks() {
+        if (window.__app2MenuHooksInstalled) return;
+        window.__app2MenuHooksInstalled = true;
 
-        const origRenderProfits = window.renderProfitsScreen;
-        if (typeof origRenderProfits === 'function') {
-            window.renderProfitsScreen = function () {
-                const res = origRenderProfits.apply(this, arguments);
-                setTimeout(() => window.app2OrdenarProfitsScreen(), 0);
+        const origShowScreen = window.showScreen;
+        if (typeof origShowScreen === 'function') {
+            window.showScreen = function (screenId) {
+                hideAllApp2Screens();
+                const res = origShowScreen.apply(this, arguments);
+                ensureMenuButtonsAndScreens();
+                if (screenId === 'profits-screen') setTimeout(() => window.app2OrdenarProfitsScreen(), 80);
                 return res;
             };
         }
+
+        const loginForm = document.getElementById('login-form');
+        if (loginForm) {
+            loginForm.addEventListener('submit', () => {
+                setTimeout(() => {
+                    ensureMenuButtonsAndScreens();
+                    bindReceiptConversionHook();
+                    bindViewerAttachmentsHook();
+                }, 400);
+            });
+        }
     }
-
-    window.app2SyncCalendarioDesdeSupabase = async function () {
-        const supabase = db();
-        if (!supabase) return [];
-        const { data, error } = await supabase.from(TABLES.calendario).select('*').order('fecha', { ascending: true });
-        if (error || !data) return [];
-        const mapped = data.map(ev => ({
-            id: ev.id,
-            date: ev.fecha,
-            time: (ev.hora || '09:00:00').slice(0, 5),
-            title: ev.titulo,
-            done: Boolean(ev.completado)
-        }));
-        try { localStorage.setItem('ultimateAutoCalendarEvents', JSON.stringify(mapped)); } catch (e) {}
-        return mapped;
-    };
-
-    window.app2GuardarEventoCalendarioSupabase = async function (ev) {
-        const supabase = db();
-        if (!supabase || !ev || !ev.date || !ev.title) return null;
-        const { data, error } = await supabase.from(TABLES.calendario).insert([{ fecha: ev.date, hora: ev.time || '09:00', titulo: ev.title, completado: Boolean(ev.done) }]).select().single();
-        return error ? null : data;
-    };
-
-    window.app2ActualizarEmailClienteSupabase = async function (clientId, email) {
-        const supabase = db();
-        if (!supabase || !clientId) return false;
-        const { error } = await supabase.from(TABLES.clientes).update({ email: String(email || '').trim() || null }).eq('id', Number(clientId));
-        return !error;
-    };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
             ensureMenuButtonsAndScreens();
+            installMenuHooks();
             bindReceiptConversionHook();
-            bindProfitsScreenHook();
-            window.app2SyncCalendarioDesdeSupabase();
+            bindViewerAttachmentsHook();
         });
     } else {
         ensureMenuButtonsAndScreens();
+        installMenuHooks();
         bindReceiptConversionHook();
-        bindProfitsScreenHook();
-        window.app2SyncCalendarioDesdeSupabase();
+        bindViewerAttachmentsHook();
     }
 })();
