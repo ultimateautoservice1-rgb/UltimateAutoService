@@ -4,7 +4,7 @@
    - Flujo 2: Contabilidad Mensual con calendario, clasificación GASTO/COSTO
              y FIJO/VARIABLE, edición/eliminación y control de pagos
    - Flujo 3: Historial Interno Taller (Perfil cliente -> Carros -> Facturas)
-   - Ganancias dentro del visor al abrir el recibo + adjuntos visibles
+   - Ganancias dentro del visor al abrir el recibo + vista clara de archivos
    ============================================================================ */
 
 (function () {
@@ -300,6 +300,25 @@
         return EXPENSE_CATEGORIES.find(c => c.id === catId) || EXPENSE_CATEGORIES[2];
     }
 
+    function getFileDisplayName(path, fallback) {
+        if (!path) return fallback || 'Archivo adjunto';
+        const parts = String(path).split('/');
+        const raw = parts[parts.length - 1] || fallback || 'Archivo adjunto';
+        return raw.replace(/^\d{10,}_/, '');
+    }
+
+    function isPdfFile(tipo, pathOrUrl) {
+        const t = String(tipo || '').toLowerCase();
+        const u = String(pathOrUrl || '').toLowerCase();
+        return t.includes('pdf') || u.includes('.pdf');
+    }
+
+    function isImageFile(tipo, pathOrUrl) {
+        const t = String(tipo || '').toLowerCase();
+        const u = String(pathOrUrl || '').toLowerCase();
+        return t.startsWith('image/') || /\.(png|jpg|jpeg|webp|gif)(\?|$)/i.test(u);
+    }
+
     function hideAllApp2Screens() {
         ['app2-piezas-screen', 'app2-contabilidad-screen', 'app2-historial-screen'].forEach(id => {
             const el = document.getElementById(id);
@@ -527,12 +546,34 @@
             }
             .a2-attach-thumb {
                 max-width: 100%;
-                max-height: 200px;
+                max-height: 240px;
                 border-radius: 6px;
                 border: 1px solid #38bdf8;
                 display: block;
                 margin-top: 8px;
             }
+            .a2-pdf-preview {
+                width: 100%;
+                height: 320px;
+                border: 1px solid #38bdf8;
+                border-radius: 6px;
+                margin-top: 8px;
+                background: #0f172a;
+            }
+            .a2-file-chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                background: rgba(56, 189, 248, 0.14);
+                border: 1px solid #0284c7;
+                color: #7dd3fc;
+                border-radius: 6px;
+                padding: 3px 8px;
+                font-size: 11px;
+                font-weight: bold;
+                text-decoration: none;
+            }
+            .a2-file-chip:hover { background: rgba(56, 189, 248, 0.28); }
             .a2-profit-modal-backdrop {
                 position: fixed;
                 inset: 0;
@@ -602,7 +643,7 @@
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🛠️ Diagnóstico y Piezas Externas (Factura PDF / Foto)</h2>
                 <div class="a2-section-guide">
-                    Flujo: 1) Crea inspección pendiente (con o sin cliente registrado). 2) Sube PDF o toma foto de la factura de piezas (se acumula el gasto). 3) Al convertir a factura, el ticket al cliente queda limpio y los archivos aparecen al abrir la factura.
+                    Flujo: 1) Crea inspección pendiente (con o sin cliente registrado). 2) Sube PDF o toma foto de la factura de piezas (se acumula el gasto y se muestra el archivo guardado). 3) Al convertir a factura, el ticket al cliente queda limpio y los archivos aparecen al abrir la factura.
                 </div>
 
                 <div class="a2-panel">
@@ -725,7 +766,7 @@
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🔐 Historial Interno Taller (Control de Ganancias)</h2>
                 <div class="a2-section-guide">
-                    Busca un cliente, toca su botón para ver sus placas y abre el recibo para registrar la ganancia ahí mismo.
+                    Busca un cliente, toca su botón para ver sus placas y abre el recibo para ver los archivos y registrar la ganancia ahí mismo.
                 </div>
                 <div id="a2-hist-profit-summary" class="a2-kpi-grid"></div>
                 <div id="a2-hist-month-tabs" class="a2-month-tabs"></div>
@@ -745,18 +786,18 @@
 
         const safeName = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
         const archivoPath = `orden_${ordenId}/${Date.now()}_${safeName}`;
-        const tipoArchivo = file.type || 'image/jpeg';
+        const tipoArchivo = file.type || (safeName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
 
         const { error: upErr } = await supabase.storage
             .from(STORAGE_BUCKET)
-            .upload(archivoPath, file, { upsert: true });
+            .upload(archivoPath, file, { upsert: true, contentType: tipoArchivo });
 
         if (upErr) {
             return {
                 path: null,
                 url: null,
                 type: tipoArchivo,
-                error: `${upErr.message} (Revisa las políticas RLS del bucket "${STORAGE_BUCKET}" en Supabase Storage)`
+                error: `${upErr.message} (Verifica las políticas RLS del bucket "${STORAGE_BUCKET}" en Supabase Storage)`
             };
         }
 
@@ -771,12 +812,38 @@
     async function resolveComprobanteUrl(comp) {
         const supabase = db();
         if (comp?.archivo_path && supabase) {
-            const { data: signed } = await supabase.storage
+            const { data: signed, error } = await supabase.storage
                 .from(STORAGE_BUCKET)
                 .createSignedUrl(comp.archivo_path, 60 * 60 * 24 * 7);
-            if (signed?.signedUrl) return signed.signedUrl;
+            if (!error && signed?.signedUrl) return signed.signedUrl;
         }
         return comp?.archivo_url || '';
+    }
+
+    function renderAttachmentPreview(c) {
+        const url = c.resolvedUrl || c.archivo_url || '';
+        const name = getFileDisplayName(c.archivo_path, c.numero_factura_proveedor ? `Factura_${c.numero_factura_proveedor}` : 'Archivo');
+        const pdf = isPdfFile(c.tipo_archivo, c.archivo_path || url);
+        const img = isImageFile(c.tipo_archivo, c.archivo_path || url);
+
+        if (!url) return '';
+        if (img) {
+            return `
+                <div style="margin-top:6px;">
+                    <a href="${esc(url)}" target="_blank" rel="noopener" class="a2-file-chip">🖼️ ${esc(name)} ↗</a>
+                    <img src="${esc(url)}" alt="${esc(name)}" class="a2-attach-thumb">
+                </div>
+            `;
+        }
+        if (pdf) {
+            return `
+                <div style="margin-top:6px;">
+                    <a href="${esc(url)}" target="_blank" rel="noopener" class="a2-file-chip">📄 ${esc(name)} (Abrir PDF) ↗</a>
+                    <iframe src="${esc(url)}" title="${esc(name)}" class="a2-pdf-preview"></iframe>
+                </div>
+            `;
+        }
+        return `<div style="margin-top:6px;"><a href="${esc(url)}" target="_blank" rel="noopener" class="a2-file-chip">📎 ${esc(name)} ↗</a></div>`;
     }
 
     /* --- MODAL DE GANANCIAS (DENTRO DEL RECIBO) --- */
@@ -957,19 +1024,18 @@
                 }
 
                 const cards = await Promise.all(comps.map(async c => {
-                    const url = await resolveComprobanteUrl(c);
-                    const isImg = String(c.tipo_archivo || url || '').toLowerCase().match(/\.(png|jpg|jpeg|webp|gif)|image\//);
+                    const resolvedUrl = await resolveComprobanteUrl(c);
                     return `
-                        <div style="background:#040811; border:1px solid #1e3a5f; border-radius:8px; padding:9px; margin-top:8px;">
+                        <div style="background:#040811; border:1px solid #1e3a5f; border-radius:8px; padding:10px; margin-top:8px;">
                             <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:12px;">
                                 <div>
                                     <strong>${esc(c.proveedor || 'Proveedor')}</strong>
                                     ${c.numero_factura_proveedor ? ` • #${esc(c.numero_factura_proveedor)}` : ''}
                                     <div style="color:#4ade80; font-size:11px;">Monto: ${money(c.monto_pieza)}</div>
                                 </div>
-                                ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" style="color:#38bdf8; font-weight:bold; text-decoration:underline;">Ver archivo ↗</a>` : '<span style="color:#94a3b8;">Sin enlace</span>'}
+                                ${!resolvedUrl ? '<span style="color:#94a3b8;">Sin archivo</span>' : ''}
                             </div>
-                            ${url && isImg ? `<img src="${esc(url)}" alt="Comprobante" class="a2-attach-thumb">` : ''}
+                            ${renderAttachmentPreview({ ...c, resolvedUrl })}
                         </div>
                     `;
                 }));
@@ -1184,9 +1250,8 @@
             const compsHtml = !comps.length
                 ? `<div style="font-size:11px; color:#fbbf24; margin-top:6px;">⏳ Pendiente: aún no se sube factura (PDF o foto).</div>`
                 : comps.map(c => {
-                    const isImg = String(c.tipo_archivo || c.resolvedUrl || '').toLowerCase().match(/\.(png|jpg|jpeg|webp|gif)|image\//);
                     return `
-                        <div style="font-size:11px; background:#040811; border:1px solid #1e3a5f; border-radius:6px; padding:7px 9px; margin-top:6px;">
+                        <div style="font-size:11px; background:#040811; border:1px solid #1e3a5f; border-radius:6px; padding:8px 10px; margin-top:6px;">
                             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                                 <span>
                                     📎 Proveedor: <strong>${esc(c.proveedor)}</strong>
@@ -1194,12 +1259,12 @@
                                     — Cantidad: <strong>${money(c.monto_pieza)}</strong>
                                 </span>
                                 <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                    ${c.resolvedUrl ? `<a href="${esc(c.resolvedUrl)}" target="_blank" rel="noopener" style="color:#38bdf8; text-decoration:underline; font-weight:bold;">Abrir PDF / Foto</a>` : '<span style="color:#94a3b8;">Sin archivo</span>'}
+                                    ${!c.resolvedUrl ? '<span style="color:#94a3b8;">Sin archivo</span>' : ''}
                                     <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2EditarComprobanteModal(${c.id})">✏️ Editar</button>
                                     <button type="button" class="a2-btn-sm" style="background:#dc2626; color:#fff;" onclick="window.app2EliminarComprobante(${c.id})">🗑️</button>
                                 </span>
                             </div>
-                            ${c.resolvedUrl && isImg ? `<img src="${esc(c.resolvedUrl)}" alt="Comprobante" class="a2-attach-thumb">` : ''}
+                            ${renderAttachmentPreview(c)}
                         </div>
                     `;
                 }).join('');
