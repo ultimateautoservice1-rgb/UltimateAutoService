@@ -4,7 +4,7 @@
    - Flujo 2: Contabilidad Mensual con calendario, clasificación GASTO/COSTO
              y FIJO/VARIABLE, edición/eliminación y control de pagos
    - Flujo 3: Historial Interno Taller (Perfil cliente -> Carros -> Facturas)
-   - Ganancias dentro del recibo (cuadro a la par) + adjuntos visibles
+   - Ganancias en modal limpio al abrir/marcar recibo + adjuntos visibles
    ============================================================================ */
 
 (function () {
@@ -102,6 +102,7 @@
     let app2OrdenesCache = [];
     let app2ComprobantesCache = [];
     let app2ReturnScreen = 'main-menu';
+    let app2ActiveInvoiceCtx = null;
 
     function db() {
         if (window.supabaseClient) return window.supabaseClient;
@@ -498,37 +499,13 @@
                 margin-top: 7px;
                 font-size: 12px;
             }
-            .a2-viewer-split {
-                display: grid;
-                grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
-                gap: 16px;
-                align-items: start;
-            }
-            @media (max-width: 960px) {
-                .a2-viewer-split { grid-template-columns: 1fr; }
-            }
-            .a2-side-panel {
-                background: #081224;
-                border: 1px solid #00d4ff;
-                border-radius: 10px;
-                padding: 14px;
-                color: #e0f2fe;
-                position: sticky;
-                top: 14px;
-            }
-            .a2-profit-box {
-                background: #040811;
-                border: 1px solid #22c55e;
-                border-radius: 8px;
-                padding: 12px;
-                margin-bottom: 12px;
-            }
             .a2-attach-box {
-                background: #040811;
+                background: #081224;
                 border: 1px solid #1e3a5f;
                 border-radius: 8px;
                 padding: 12px;
                 color: #e0f2fe;
+                margin-top: 12px;
             }
             .a2-attach-thumb {
                 max-width: 100%;
@@ -537,6 +514,26 @@
                 border: 1px solid #38bdf8;
                 display: block;
                 margin-top: 8px;
+            }
+            .a2-profit-modal-backdrop {
+                position: fixed;
+                inset: 0;
+                background: rgba(2, 6, 23, 0.85);
+                z-index: 12800;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                padding: 16px;
+            }
+            .a2-profit-modal-card {
+                background: #ffffff;
+                color: #0f172a;
+                border-radius: 10px;
+                width: 100%;
+                max-width: 460px;
+                padding: 20px;
+                box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+                border-top: 5px solid #16a34a;
             }
         `;
         document.head.appendChild(style);
@@ -710,7 +707,7 @@
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🔐 Historial Interno Taller (Control de Ganancias)</h2>
                 <div class="a2-section-guide">
-                    Busca un cliente, toca su botón para ver sus placas, y abre el recibo para ver el cuadro de ganancias a la par y los archivos adjuntos.
+                    Busca un cliente, toca su botón para ver sus placas, y abre el recibo para ver los comprobantes y registrar la ganancia.
                 </div>
                 <div id="a2-hist-profit-summary" class="a2-kpi-grid"></div>
                 <div id="a2-hist-month-tabs" class="a2-month-tabs"></div>
@@ -736,7 +733,14 @@
             .from(STORAGE_BUCKET)
             .upload(archivoPath, file, { upsert: true });
 
-        if (upErr) return { path: null, url: null, type: tipoArchivo, error: upErr.message };
+        if (upErr) {
+            return {
+                path: null,
+                url: null,
+                type: tipoArchivo,
+                error: `${upErr.message} (Revisa las políticas RLS del bucket "${STORAGE_BUCKET}" en Supabase Storage)`
+            };
+        }
 
         const { data: signed } = await supabase.storage
             .from(STORAGE_BUCKET)
@@ -757,20 +761,62 @@
         return comp?.archivo_url || '';
     }
 
-    window.app2GuardarGananciaRecibo = function (markKey, inputId) {
-        const inp = document.getElementById(inputId);
-        const statusEl = document.getElementById('a2-receipt-profit-status');
+    /* --- MODAL DE GANANCIAS (ESTILO FICHA LIMPIA, SIN ALTERAR EL RECIBO) --- */
+    window.app2AbrirModalGanancia = function (clientId, invoiceId, totalLabel) {
+        injectApp2Styles();
+        const markKey = `${clientId}_${invoiceId}`;
+        const marks = getProfitMarks();
+        const existing = marks[markKey] !== undefined ? Number(marks[markKey]) : '';
+        app2ActiveInvoiceCtx = { clientId: Number(clientId), invoiceId: Number(invoiceId), markKey };
+
+        let modal = document.getElementById('a2-profit-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'a2-profit-modal';
+            modal.className = 'a2-profit-modal-backdrop';
+            document.body.appendChild(modal);
+        }
+
+        const folio = `INV-${String(invoiceId).padStart(4, '0')}`;
+        modal.innerHTML = `
+            <div class="a2-profit-modal-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <h3 style="margin:0; font-size:16px; color:#0f172a;">💰 Registrar Ganancia — ${esc(folio)}</h3>
+                    <button type="button" onclick="window.app2CerrarModalGanancia()" style="background:none; border:none; font-size:18px; cursor:pointer; color:#475569;">✕</button>
+                </div>
+                <div style="font-size:13px; color:#334155; margin-bottom:12px;">
+                    Total cobrado en recibo: <strong>${esc(totalLabel || '$0.00')}</strong>
+                </div>
+                <label style="display:block; font-size:12px; font-weight:bold; color:#0f172a; margin-bottom:4px;">Ganancia neta ($)</label>
+                <input id="a2-modal-profit-input" type="number" step="0.01" min="0" value="${existing !== '' ? existing.toFixed(2) : ''}" placeholder="0.00" style="width:100%; padding:10px; border:1px solid #94a3b8; border-radius:6px; font-size:15px; margin-bottom:14px; color:#0f172a; background:#f8fafc;">
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" onclick="window.app2CerrarModalGanancia()" style="padding:9px 14px; border-radius:6px; border:1px solid #cbd5e1; background:#f1f5f9; color:#0f172a; font-weight:bold; cursor:pointer;">Cancelar</button>
+                    <button type="button" onclick="window.app2GuardarGananciaModal()" style="padding:9px 16px; border-radius:6px; border:none; background:#16a34a; color:#fff; font-weight:bold; cursor:pointer;">Guardar Ganancia</button>
+                </div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+        setTimeout(() => document.getElementById('a2-modal-profit-input')?.focus(), 40);
+    };
+
+    window.app2CerrarModalGanancia = function () {
+        const modal = document.getElementById('a2-profit-modal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.app2GuardarGananciaModal = function () {
+        if (!app2ActiveInvoiceCtx) return;
+        const inp = document.getElementById('a2-modal-profit-input');
         const val = parseFloat(inp?.value);
         if (isNaN(val) || val < 0) {
             alert('Ingresa una ganancia válida (0 o mayor).');
             return;
         }
         const marks = getProfitMarks();
-        marks[markKey] = Number(val.toFixed(2));
+        marks[app2ActiveInvoiceCtx.markKey] = Number(val.toFixed(2));
         saveProfitMarks(marks);
-        if (statusEl) {
-            statusEl.textContent = `✓ Guardado: ${money(marks[markKey])}`;
-        }
+        window.app2CerrarModalGanancia();
+
         if (document.getElementById('app2-historial-screen')?.style.display !== 'none') {
             window.app2CargarHistorial();
         }
@@ -805,49 +851,39 @@
             const viewerArea = document.getElementById('viewer-content-area');
             if (!viewerArea || !invoice) return;
 
-            const existingSplit = viewerArea.querySelector('.a2-viewer-split');
-            if (existingSplit) return;
-
-            const invoiceNode = viewerArea.firstElementChild;
-            if (!invoiceNode) return;
-
             const clientId = window.currentClient?.id || 'sin_cliente';
             const markKey = `${clientId}_${invoice.id}`;
             const marks = getProfitMarks();
-            const savedProfit = marks[markKey] !== undefined ? Number(marks[markKey]) : (Number(invoice.profit) || 0);
-            const profitInputId = `a2-viewer-profit-${String(markKey).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+            const savedProfit = marks[markKey] !== undefined ? Number(marks[markKey]) : null;
 
-            const splitWrap = document.createElement('div');
-            splitWrap.className = 'a2-viewer-split';
-
-            const leftCol = document.createElement('div');
-            leftCol.appendChild(invoiceNode);
-
-            const rightCol = document.createElement('aside');
-            rightCol.className = 'a2-side-panel no-print';
-            rightCol.innerHTML = `
-                <div class="a2-profit-box">
-                    <div style="font-size:13px; font-weight:bold; color:#4ade80; margin-bottom:6px;">💰 Ganancia de este recibo</div>
-                    <div style="font-size:11px; color:#cbd5e1; margin-bottom:8px;">Total cobrado: <strong>${esc(invoice.totalDue || '$0.00')}</strong></div>
-                    <div style="display:flex; gap:8px; align-items:center;">
-                        <input id="${profitInputId}" type="number" step="0.01" min="0" class="cal-input" style="width:125px;" value="${savedProfit.toFixed(2)}" placeholder="0.00">
-                        <button type="button" class="btn-pay-action" onclick="window.app2GuardarGananciaRecibo('${esc(markKey)}', '${profitInputId}')">Guardar</button>
-                    </div>
-                    <div id="a2-receipt-profit-status" style="font-size:11px; color:#4ade80; margin-top:6px;">${marks[markKey] !== undefined ? `Marcada: ${money(savedProfit)}` : 'Sin marcar aún'}</div>
+            const barId = 'a2-viewer-profit-bar';
+            let bar = viewerArea.querySelector('#' + barId);
+            if (!bar) {
+                bar = document.createElement('div');
+                bar.id = barId;
+                bar.className = 'no-print';
+                bar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#081224; border:1px solid #22c55e; border-radius:8px; padding:10px 14px; margin-bottom:12px; color:#e0f2fe;';
+                viewerArea.insertBefore(bar, viewerArea.firstChild);
+            }
+            bar.innerHTML = `
+                <div style="font-size:13px;">
+                    💰 <strong>Ganancia del recibo:</strong>
+                    ${savedProfit !== null ? `<span style="color:#4ade80; font-weight:bold; margin-left:6px;">${money(savedProfit)}</span>` : '<span style="color:#94a3b8; margin-left:6px;">Sin marcar</span>'}
                 </div>
-
-                <div id="app2-invoice-attachments-box" class="a2-attach-box">
-                    <strong style="color:#38bdf8;">📎 Comprobantes / Archivos de piezas</strong>
-                    <div style="font-size:12px; color:#94a3b8; margin-top:4px;">Buscando archivos vinculados...</div>
-                </div>
+                <button type="button" class="btn-pay-action" onclick="window.app2AbrirModalGanancia('${esc(clientId)}', '${esc(invoice.id)}', '${esc(invoice.totalDue || '$0.00')}')">
+                    ${savedProfit !== null ? 'Editar Ganancia' : 'Marcar Ganancia'}
+                </button>
             `;
 
-            splitWrap.appendChild(leftCol);
-            splitWrap.appendChild(rightCol);
-            viewerArea.innerHTML = '';
-            viewerArea.appendChild(splitWrap);
-
-            const box = rightCol.querySelector('#app2-invoice-attachments-box');
+            const boxId = 'app2-invoice-attachments-box';
+            let box = viewerArea.querySelector('#' + boxId);
+            if (!box) {
+                box = document.createElement('div');
+                box.id = boxId;
+                box.className = 'a2-attach-box no-print';
+                viewerArea.appendChild(box);
+            }
+            box.innerHTML = `<strong style="color:#38bdf8;">📎 Comprobantes / Archivos de piezas</strong><div style="font-size:12px; color:#94a3b8; margin-top:4px;">Buscando archivos vinculados...</div>`;
 
             (async () => {
                 const supabase = db();
@@ -856,8 +892,7 @@
                     return;
                 }
 
-                const plateRaw = String(invoice.carDetails?.plate || '').trim().toUpperCase();
-                const plateNorm = normalizePlate(plateRaw);
+                const plateNorm = normalizePlate(invoice.carDetails?.plate || '');
                 const vinRaw = String(invoice.carDetails?.vin || '').trim().toUpperCase();
                 const folioKey = `INV-${String(invoice.id || '').padStart(4, '0')}`;
                 const orderMap = getPendingOrderMap();
@@ -889,13 +924,7 @@
                 }
 
                 if (!comps.length) {
-                    box.innerHTML = `
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                            <strong style="color:#38bdf8;">📎 Comprobantes / Archivos</strong>
-                            <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.openApp2PiezasScreen()">+ Subir</button>
-                        </div>
-                        <div style="font-size:12px; color:#94a3b8; margin-top:6px;">No se encontraron archivos vinculados a esta orden/placa.</div>
-                    `;
+                    box.innerHTML = `<strong style="color:#38bdf8;">📎 Comprobantes / Archivos</strong><div style="font-size:12px; color:#94a3b8; margin-top:4px;">No hay comprobantes vinculados a esta orden/placa.</div>`;
                     return;
                 }
 
@@ -903,7 +932,7 @@
                     const url = await resolveComprobanteUrl(c);
                     const isImg = String(c.tipo_archivo || url || '').toLowerCase().match(/\.(png|jpg|jpeg|webp|gif)|image\//);
                     return `
-                        <div style="background:#081224; border:1px solid #1e3a5f; border-radius:8px; padding:9px; margin-top:8px;">
+                        <div style="background:#040811; border:1px solid #1e3a5f; border-radius:8px; padding:9px; margin-top:8px;">
                             <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:12px;">
                                 <div>
                                     <strong>${esc(c.proveedor || 'Proveedor')}</strong>
@@ -920,6 +949,27 @@
                 box.innerHTML = `<strong style="color:#38bdf8;">📎 Comprobantes / Archivos (${comps.length})</strong>${cards.join('')}`;
             })();
         };
+    }
+
+    function bindCancelBackHook() {
+        if (window.__app2CancelHookBound) return;
+        window.__app2CancelHookBound = true;
+
+        document.addEventListener('click', function (ev) {
+            const btn = ev.target.closest('button');
+            if (!btn) return;
+            const txt = (btn.textContent || '').toLowerCase();
+            if (txt.includes('cancel & back') && document.getElementById('invoice-content')?.classList.contains('active')) {
+                if (app2ActiveInvoiceCtx && app2ReturnScreen === 'app2-historial-screen') {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    window.editingInvoiceId = null;
+                    app2ActiveInvoiceCtx = null;
+                    showApp2Screen('app2-historial-screen');
+                    window.app2CargarHistorial();
+                }
+            }
+        }, true);
     }
 
     /* --- FLUJO 1: DIAGNÓSTICO & PIEZAS --- */
@@ -1206,7 +1256,7 @@
         if (!proveedor || monto <= 0) return alert('Especifica el proveedor y la cantidad mayor a 0.');
 
         const up = file ? await uploadComprobanteFile(ordenId, file) : { path: null, url: null, type: null };
-        if (file && up.error) return alert('Error subiendo archivo a Storage: ' + up.error);
+        if (file && up.error) return alert('Error subiendo archivo: ' + up.error);
 
         const { error: insErr } = await supabase.from(TABLES.comprobantes).insert([{
             orden_id: ordenId,
@@ -1327,7 +1377,10 @@
         const file = document.getElementById('a2-edit-comp-file')?.files?.[0];
         if (file) {
             const up = await uploadComprobanteFile(ordenId, file);
-            if (up.error) return alert('Error subiendo archivo: ' + up.error);
+            if (up.error) {
+                alert('Error subiendo archivo: ' + up.error);
+                return;
+            }
             if (up.path) {
                 payload.archivo_path = up.path;
                 payload.archivo_url = up.url;
@@ -1705,6 +1758,7 @@
         if (!inv) return;
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
+        app2ActiveInvoiceCtx = { clientId: client.id, invoiceId: inv.id, markKey: `${client.id}_${inv.id}` };
         hideAllApp2Screens();
         if (typeof window.viewSavedInvoice === 'function') window.viewSavedInvoice(inv, 'app2-historial-screen');
     };
@@ -1717,6 +1771,8 @@
 
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
+        window.editingInvoiceId = inv.id;
+        app2ActiveInvoiceCtx = { clientId: client.id, invoiceId: inv.id, markKey: `${client.id}_${inv.id}` };
 
         hideAllApp2Screens();
         document.querySelectorAll('.screen').forEach(s => {
@@ -1725,7 +1781,7 @@
         });
 
         if (typeof window.editSavedInvoice === 'function') {
-            window.editSavedInvoice();
+            window.editSavedInvoice(inv, client);
         }
         const editScreen = document.getElementById('invoice-content');
         if (editScreen) {
@@ -1827,7 +1883,7 @@
                                         const veh = [r.inv.carDetails?.year, r.inv.carDetails?.make, r.inv.carDetails?.model].filter(Boolean).join(' ') || 'Vehículo';
                                         const profitBadge = r.profit !== null
                                             ? `<span class="a2-pill" style="border-color:#22c55e; color:#4ade80;">Ganancia: ${money(r.profit)}</span>`
-                                            : `<span class="a2-pill" style="border-color:#64748b; color:#94a3b8;">Ganancia en recibo</span>`;
+                                            : `<span class="a2-pill" style="border-color:#64748b; color:#94a3b8;">Sin ganancia</span>`;
                                         return `
                                             <div class="a2-inv-card">
                                                 <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
@@ -1837,6 +1893,7 @@
                                                     </div>
                                                     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                                                         <strong>Total: ${money(r.total)}</strong>
+                                                        <button type="button" class="a2-btn-sm" style="background:#16a34a; color:#fff;" onclick="window.app2AbrirModalGanancia(${r.client.id}, ${r.inv.id}, '${esc(money(r.total))}')">Ganancia</button>
                                                         <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2VerFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">Ver recibo</button>
                                                         <button type="button" class="a2-btn-sm" style="background:#f59e0b; color:#000;" onclick="window.app2EditarFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">Editar Factura</button>
                                                     </div>
@@ -1857,6 +1914,7 @@
         ensureMenuButtonsAndScreens();
         bindViewerAttachmentsHook();
         bindReceiptConversionHook();
+        bindCancelBackHook();
     }
 
     if (document.readyState === 'loading') {
