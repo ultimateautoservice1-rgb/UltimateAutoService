@@ -370,6 +370,68 @@
         archiveBtn.style.display = (hasEditId && hasClient) ? 'inline-block' : 'none';
     }
 
+    function populateInvoiceEditorFromData(inv, client) {
+        if (!inv) return;
+        const setVal = (id, v) => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.value = v || '';
+                el.disabled = false;
+                el.readOnly = false;
+            }
+        };
+
+        const folioEl = document.getElementById('invoiceNumberDisplay');
+        if (folioEl) {
+            const prefix = inv.docMode === 'inspection' ? 'INS-' : 'INV-';
+            folioEl.textContent = prefix + String(inv.id || 0).padStart(4, '0');
+        }
+        if (inv.date) setVal('currentDateInput', inv.date);
+
+        const det = inv.carDetails || {};
+        setVal('car-year', det.year || '');
+        setVal('car-make', det.make || '');
+        setVal('car-model', det.model || '');
+        setVal('car-mileage', det.mileage || '');
+        setVal('car-plate', det.plate || '');
+        setVal('car-vin', det.vin || '');
+        setVal('customer-name', inv.customerName || client?.name || '');
+        setVal('customer-phone', inv.customerPhone || client?.phone || '');
+        setVal('customer-license', inv.customerLicense || '');
+
+        const wBox = document.getElementById('warranty-warranted');
+        const nwBox = document.getElementById('warranty-not-warranted');
+        if (wBox) { wBox.disabled = false; wBox.checked = inv.warranty === 'Warranted'; }
+        if (nwBox) { nwBox.disabled = false; nwBox.checked = inv.warranty === 'Not Warranted'; }
+
+        const tbody = document.querySelector('#itemsTable tbody');
+        if (tbody && Array.isArray(inv.items) && inv.items.length > 0 && tbody.children.length === 0) {
+            tbody.innerHTML = '';
+            inv.items.forEach((item, idx) => {
+                const costNum = parseFloat(String(item.cost || '0').replace(/[^0-9.-]+/g, '')) || 0;
+                const tr = document.createElement('tr');
+                tr.setAttribute('data-total', costNum.toFixed(2));
+                tr.setAttribute('data-taxable', item.taxable ? 'true' : 'false');
+                tr.innerHTML = `
+                    <td class="text-center">${idx + 1}</td>
+                    <td class="item-desc-cell" data-raw-desc="${esc(item.description || '')}">
+                        <div class="editable-desc-area" contenteditable="true" spellcheck="false">${esc(item.description || '').replace(/\n/g, '<br>')}</div>
+                        ${item.taxable ? ' <span class="inline-tax-badge" style="font-size:10px; color:#007bff; font-weight:bold;">[TAX]</span>' : ''}
+                    </td>
+                    <td class="text-right">
+                        <span class="print-only-price">${money(costNum)}</span>
+                        <input type="number" class="inline-price-input no-print" step="0.01" min="0" value="${costNum.toFixed(2)}" oninput="window.updateRowPriceInline && window.updateRowPriceInline(this)">
+                    </td>
+                    <td class="text-center no-print"><span class="delete-btn" onclick="window.deleteItem && window.deleteItem(this)">X</span></td>
+                `;
+                tbody.appendChild(tr);
+            });
+            if (typeof window.calculateTotals === 'function') {
+                window.calculateTotals();
+            }
+        }
+    }
+
     window.app2BackToMenu = function () {
         hideAllApp2Screens();
         document.querySelectorAll('.screen').forEach(s => {
@@ -652,7 +714,7 @@
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🛠️ Diagnóstico y Piezas Externas (Factura PDF / Foto)</h2>
                 <div class="a2-section-guide">
-                    Flujo: 1) Crea inspección pendiente (con o sin cliente registrado). 2) Sube PDF o toma foto de la factura de piezas (se acumula el gasto y se muestra el archivo guardado). 3) Al convertir a factura, el ticket al cliente queda limpio y los archivos aparecen al abrir la factura.
+                    Flujo: 1) Crea inspección pendiente (con o sin cliente registrado). 2) Sube PDF o toma foto de la factura de piezas. 3) Al convertir a factura, el ticket al cliente queda limpio y los archivos aparecen al abrir la factura.
                 </div>
 
                 <div class="a2-panel">
@@ -671,7 +733,7 @@
                     </div>
 
                     <div id="a2-cliente-placas-box" style="display:none; margin-bottom:10px; padding:8px; background:#040811; border:1px solid #1e3a5f; border-radius:8px;">
-                        <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">Placas registradas de este cliente (toca una para autocompletar placa y VIN):</div>
+                        <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">Placas registradas de este cliente:</div>
                         <div id="a2-cliente-placas-list"></div>
                     </div>
 
@@ -981,9 +1043,12 @@
             if (editBtn) {
                 editBtn.disabled = false;
                 editBtn.style.display = 'inline-block';
-                editBtn.onclick = function () {
-                    if (window.currentClient && window.currentlyViewedInvoice) {
-                        window.app2EditarFacturaDesdeHistorial(window.currentClient.id, window.currentlyViewedInvoice.id);
+                editBtn.onclick = function (e) {
+                    if (e) { e.preventDefault(); e.stopPropagation(); }
+                    const activeInv = invoice || window.currentlyViewedInvoice;
+                    const activeClient = window.currentClient;
+                    if (activeInv) {
+                        window.app2EditarFacturaDesdeHistorial(activeClient?.id ?? null, activeInv.id, activeInv);
                     } else if (typeof window.editSavedInvoice === 'function') {
                         window.editSavedInvoice();
                     }
@@ -1290,25 +1355,23 @@
             const totalPiezas = comps.reduce((s, c) => s + (Number(c.monto_pieza) || 0), 0);
             const compsHtml = !comps.length
                 ? `<div style="font-size:11px; color:#fbbf24; margin-top:6px;">⏳ Pendiente: aún no se sube factura (PDF o foto).</div>`
-                : comps.map(c => {
-                    return `
-                        <div style="font-size:11px; background:#040811; border:1px solid #1e3a5f; border-radius:6px; padding:8px 10px; margin-top:6px;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                                <span>
-                                    📎 Proveedor: <strong>${esc(c.proveedor)}</strong>
-                                    ${c.numero_factura_proveedor ? ` • Factura #${esc(c.numero_factura_proveedor)}` : ''}
-                                    — Cantidad: <strong>${money(c.monto_pieza)}</strong>
-                                </span>
-                                <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                    ${!c.resolvedUrl ? '<span style="color:#94a3b8;">Sin archivo</span>' : ''}
-                                    <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2EditarComprobanteModal(${c.id})">✏️ Editar</button>
-                                    <button type="button" class="a2-btn-sm" style="background:#dc2626; color:#fff;" onclick="window.app2EliminarComprobante(${c.id})">🗑️</button>
-                                </span>
-                            </div>
-                            ${renderAttachmentPreview(c)}
+                : comps.map(c => `
+                    <div style="font-size:11px; background:#040811; border:1px solid #1e3a5f; border-radius:6px; padding:8px 10px; margin-top:6px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <span>
+                                📎 Proveedor: <strong>${esc(c.proveedor)}</strong>
+                                ${c.numero_factura_proveedor ? ` • Factura #${esc(c.numero_factura_proveedor)}` : ''}
+                                — Cantidad: <strong>${money(c.monto_pieza)}</strong>
+                            </span>
+                            <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                ${!c.resolvedUrl ? '<span style="color:#94a3b8;">Sin archivo</span>' : ''}
+                                <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2EditarComprobanteModal(${c.id})">✏️ Editar</button>
+                                <button type="button" class="a2-btn-sm" style="background:#dc2626; color:#fff;" onclick="window.app2EliminarComprobante(${c.id})">🗑️</button>
+                            </span>
                         </div>
-                    `;
-                }).join('');
+                        ${renderAttachmentPreview(c)}
+                    </div>
+                `).join('');
 
             const estadoColor = o.estado === 'convertida' ? '#22c55e' : (o.estado === 'listo_para_facturar' ? '#38bdf8' : '#f59e0b');
 
@@ -1886,13 +1949,16 @@
     window.app2TogglePlateGroup = function (plateKey) { if (app2ExpandedPlates.has(plateKey)) app2ExpandedPlates.delete(plateKey); else app2ExpandedPlates.add(plateKey); window.app2CargarHistorial(); };
 
     window.app2VerFacturaDesdeHistorial = function (clientId, invoiceId) {
-        const client = getClientsSafe().find(c => Number(c.id) === Number(clientId));
-        if (!client) return;
-        const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
+        const clients = getClientsSafe();
+        const client = clients.find(c => String(c.id) === String(clientId)) || window.currentClient || null;
+        const inv = client
+            ? (client.invoices || []).find(i => String(i.id) === String(invoiceId))
+            : window.currentlyViewedInvoice;
         if (!inv) return;
+
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
-        app2ActiveInvoiceCtx = { clientId: client.id, invoiceId: inv.id, markKey: `${client.id}_${inv.id}` };
+        app2ActiveInvoiceCtx = { clientId: client?.id ?? 'sin_cliente', invoiceId: inv.id, markKey: `${client?.id ?? 'sin_cliente'}_${inv.id}` };
         hideAllApp2Screens();
         if (typeof window.viewSavedInvoice === 'function') {
             window.viewSavedInvoice(inv, 'app2-historial-screen');
@@ -1900,15 +1966,40 @@
         }
     };
 
-    window.app2EditarFacturaDesdeHistorial = function (clientId, invoiceId) {
-        const client = getClientsSafe().find(c => Number(c.id) === Number(clientId));
-        if (!client) return;
-        const inv = (client.invoices || []).find(i => Number(i.id) === Number(invoiceId));
+    window.app2EditarFacturaDesdeHistorial = function (clientId, invoiceId, fallbackInvoice = null) {
+        const clients = getClientsSafe();
+        let client = (clientId !== null && clientId !== undefined)
+            ? clients.find(c => String(c.id) === String(clientId))
+            : null;
+
+        let inv = client
+            ? (client.invoices || []).find(i => String(i.id) === String(invoiceId))
+            : null;
+
+        if (!inv) {
+            for (const c of clients) {
+                const found = (c.invoices || []).find(i => String(i.id) === String(invoiceId));
+                if (found) {
+                    client = c;
+                    inv = found;
+                    break;
+                }
+            }
+        }
+
+        if (!inv) {
+            inv = fallbackInvoice || window.currentlyViewedInvoice || null;
+            client = client || window.currentClient || null;
+        }
         if (!inv) return;
 
         window.currentClient = client;
         window.currentlyViewedInvoice = inv;
-        app2ActiveInvoiceCtx = { clientId: client.id, invoiceId: inv.id, markKey: `${client.id}_${inv.id}` };
+        app2ActiveInvoiceCtx = {
+            clientId: client?.id ?? 'sin_cliente',
+            invoiceId: inv.id,
+            markKey: `${client?.id ?? 'sin_cliente'}_${inv.id}`
+        };
 
         hideAllApp2Screens();
         document.querySelectorAll('.screen').forEach(s => {
@@ -1916,12 +2007,18 @@
             s.style.display = 'none';
         });
 
+        const tbodyBefore = document.querySelector('#itemsTable tbody');
+        if (tbodyBefore) tbodyBefore.innerHTML = '';
+
         if (typeof window.editSavedInvoice === 'function') {
             window.editSavedInvoice();
         }
 
         window.editingInvoiceId = inv.id;
         window.currentClient = client;
+        window.currentlyViewedInvoice = inv;
+
+        populateInvoiceEditorFromData(inv, client);
         syncArchiveButtonForEditing();
 
         const editScreen = document.getElementById('invoice-content');
