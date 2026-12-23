@@ -1,7 +1,8 @@
 /* ============================================================================
-   ULTIMATE AUTO SERVICE — app2.js (Módulo Complementario Corregido)
+   ULTIMATE AUTO SERVICE — app2.js (Módulo Complementario Completo)
    - Respeta pantallas, clases .screen.active, folios y flujo de app.js
-   - Retroceso limpio en Visor (← Back), Editor (← Cancel & Back) y Menú
+   - Aísla el visor de recibos para que NO se encime con Receipt Archive
+   - Envía a Archivo directo (funciones nativas + localStorage + Supabase)
    - Excluye facturas archivadas de ventas, cobros y ganancias del mes
    - Flujo 1: Diagnóstico / Inspección y Piezas Externas (PDF / Foto / Cámara)
    - Flujo 2: Contabilidad Mensual (2 hojas, GASTO/COSTO, FIJO/VARIABLE, pagos)
@@ -278,6 +279,9 @@
         document.querySelectorAll('.screen').forEach(s => {
             s.classList.remove('active');
             s.style.removeProperty('display');
+            if (APP2_SCREEN_IDS.includes(s.id) && s.id !== screenId) {
+                s.style.display = 'none';
+            }
         });
         const target = document.getElementById(screenId);
         if (target) {
@@ -297,18 +301,43 @@
     function ensureViewerVisible() {
         const viewerArea = document.getElementById('viewer-content-area');
         if (!viewerArea) return;
-        viewerArea.style.display = 'block';
-        const viewerScreen = viewerArea.closest('.screen');
-        if (viewerScreen) {
-            document.querySelectorAll('.screen').forEach(s => {
-                if (s !== viewerScreen) {
-                    s.classList.remove('active');
-                    if (APP2_SCREEN_IDS.includes(s.id)) s.style.display = 'none';
-                }
-            });
+
+        const viewerScreen =
+            viewerArea.closest('#invoice-viewer-screen, #viewer-screen, .viewer-screen') ||
+            viewerArea.parentElement;
+
+        document.querySelectorAll('.screen').forEach(s => {
+            if (s !== viewerScreen) {
+                s.classList.remove('active');
+                if (APP2_SCREEN_IDS.includes(s.id)) s.style.display = 'none';
+            }
+        });
+
+        if (viewerScreen && viewerScreen.classList) {
             viewerScreen.classList.add('active');
             viewerScreen.style.display = 'block';
         }
+        viewerArea.style.display = 'block';
+    }
+
+    function isInvoiceArchivedInApp(clientId, invoiceId) {
+        try {
+            const archiveKeyCandidates = [
+                'ultimateAutoHauzArchiveCache',
+                'archivedInvoices',
+                'invoiceArchive'
+            ];
+            for (const k of archiveKeyCandidates) {
+                const raw = localStorage.getItem(k);
+                if (!raw) continue;
+                const parsed = JSON.parse(raw);
+                const list = Array.isArray(parsed) ? parsed : Object.values(parsed || {}).flat();
+                if (list.some(x => x && String(x.id) === String(invoiceId) && (!clientId || String(x.clientId || x.client_id || '') === String(clientId) || x.archived === true))) {
+                    return true;
+                }
+            }
+        } catch (e) {}
+        return isArchivedOrInspection(window.currentlyViewedInvoice);
     }
 
     window.app2BackToMenu = function () {
@@ -335,6 +364,14 @@
         const target = app2ViewerBackScreen || app2ReturnScreen || 'client-history-screen';
         window.currentlyViewedInvoice = null;
         app2ActiveInvoiceCtx = null;
+
+        const viewerArea = document.getElementById('viewer-content-area');
+        if (viewerArea) {
+            const bar = viewerArea.querySelector('#a2-viewer-profit-bar');
+            if (bar) bar.remove();
+            const box = viewerArea.querySelector('#app2-invoice-attachments-box');
+            if (box) box.remove();
+        }
 
         if (APP2_SCREEN_IDS.includes(target)) {
             openApp2Screen(target);
@@ -727,7 +764,12 @@
             bar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#081224; border:1px solid #22c55e; border-radius:8px; padding:10px 14px; margin-bottom:12px; color:#e0f2fe;';
             viewerArea.insertBefore(bar, viewerArea.firstChild);
         }
-        const archivedLabel = isArchivedOrInspection(invoice) ? ' <span class="a2-pill" style="border-color:#f59e0b; color:#fde68a;">ARCHIVADA (no cuenta en mes)</span>' : '';
+
+        const yaArchivada = isInvoiceArchivedInApp(clientId, invoice.id);
+        const archivedLabel = yaArchivada
+            ? ' <span class="a2-pill" style="border-color:#f59e0b; color:#fde68a;">ARCHIVADA (no cuenta en mes)</span>'
+            : '';
+
         bar.innerHTML = `
             <div style="font-size:13px;">
                 💰 <strong>Ganancia del recibo:</strong>
@@ -738,35 +780,99 @@
                 <button type="button" class="btn-pay-action" onclick="window.app2AbrirModalGanancia('${esc(clientId)}', '${esc(invoice.id)}', '${esc(invoice.totalDue || '$0.00')}')">
                     ${savedProfit !== undefined ? 'Editar Ganancia' : 'Marcar Ganancia'}
                 </button>
-                <button type="button" class="a2-btn-sm" style="background:#6c757d; color:#fff;" onclick="window.app2MandarArchivoDesdeVisor()">
-                    📦 Mandar a Archivo
-                </button>
+                ${!yaArchivada ? `
+                    <button type="button" class="a2-btn-sm" style="background:#6c757d; color:#fff;" onclick="window.app2MandarArchivoDesdeVisor()">
+                        📦 Mandar a Archivo
+                    </button>
+                ` : ''}
             </div>
         `;
     }
 
-    window.app2MandarArchivoDesdeVisor = function () {
+    window.app2MandarArchivoDesdeVisor = async function () {
         const inv = window.currentlyViewedInvoice;
         const client = window.currentClient;
-        if (!inv || !client) return;
+        if (!inv) return alert('No hay recibo activo para archivar.');
 
-        // Excluir de ganancia local al archivar
-        const marks = getProfitMarks();
-        delete marks[`${client.id}_${inv.id}`];
-        saveProfitMarks(marks);
+        if (!confirm(`¿Mandar el recibo INV-${String(inv.id).padStart(4, '0')} a Archivo? No contará en ventas ni ganancias.`)) {
+            return;
+        }
 
-        window.app2EditarFacturaDesdeHistorial(client.id, inv.id);
-        setTimeout(() => {
-            const btn = document.getElementById('archive-invoice-btn');
-            if (btn) {
-                btn.style.display = 'inline-block';
-                btn.click();
+        const clientId = client?.id ?? app2ActiveInvoiceCtx?.clientId ?? null;
+        if (clientId != null) {
+            const marks = getProfitMarks();
+            delete marks[`${clientId}_${inv.id}`];
+            saveProfitMarks(marks);
+        }
+
+        const nativeArchiveFn =
+            window.archiveInvoiceById ||
+            window.moveInvoiceToArchive ||
+            window.archiveCurrentInvoice ||
+            window.archiveInvoice;
+
+        let archivedOk = false;
+        if (typeof nativeArchiveFn === 'function') {
+            try {
+                await nativeArchiveFn.call(window, clientId, inv.id);
+                archivedOk = true;
+            } catch (e) {
+                archivedOk = false;
             }
-            setTimeout(() => {
-                if (document.getElementById('app2-historial-screen')?.classList.contains('active')) window.app2CargarHistorial();
-                if (document.getElementById('app2-contabilidad-screen')?.classList.contains('active')) window.app2CargarContabilidad();
-            }, 350);
-        }, 140);
+        }
+
+        if (!archivedOk && typeof window.loadClients === 'function' && typeof window.saveClients === 'function') {
+            const clients = window.loadClients() || [];
+            let movedInvoice = null;
+
+            for (const c of clients) {
+                if (clientId != null && String(c.id) !== String(clientId)) continue;
+                const idx = (c.invoices || []).findIndex(i => String(i.id) === String(inv.id));
+                if (idx !== -1) {
+                    movedInvoice = { ...c.invoices[idx], archived: true, status: 'archived', clientId: c.id, clientName: c.name };
+                    c.invoices.splice(idx, 1);
+                    break;
+                }
+            }
+
+            if (movedInvoice) {
+                window.saveClients(clients);
+                try {
+                    const rawArch = localStorage.getItem('archivedInvoices');
+                    const archArr = rawArch ? JSON.parse(rawArch) : [];
+                    if (!Array.isArray(archArr)) {
+                        localStorage.setItem('archivedInvoices', JSON.stringify([movedInvoice]));
+                    } else if (!archArr.some(x => String(x.id) === String(movedInvoice.id))) {
+                        archArr.unshift(movedInvoice);
+                        localStorage.setItem('archivedInvoices', JSON.stringify(archArr));
+                    }
+                } catch (e) {}
+                archivedOk = true;
+            }
+        }
+
+        const supabase = db();
+        if (supabase && inv.id != null) {
+            try {
+                await supabase.from('recibos').update({ archived: true, status: 'archived' }).eq('id', inv.id);
+            } catch (e) {}
+        }
+
+        if (!archivedOk) {
+            return alert('No se pudo mover a Archivo automáticamente. Ábrelo con "Edit Invoice" y usa su botón de archivar.');
+        }
+
+        inv.archived = true;
+        inv.status = 'archived';
+        alert('✅ Recibo enviado a Archivo.');
+
+        window.app2RetrocederDesdeVisor();
+        if (document.getElementById('app2-historial-screen')?.classList.contains('active')) {
+            window.app2CargarHistorial();
+        }
+        if (document.getElementById('app2-contabilidad-screen')?.classList.contains('active')) {
+            window.app2CargarContabilidad();
+        }
     };
 
     /* --- HOOKS NO INVASIVOS SOBRE app.js --- */
