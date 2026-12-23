@@ -10,6 +10,7 @@ const CLIENT_USERS_STORAGE_KEY = 'ultimateAutoClientUsers';
 const CLIENTS_TABLE = 'clientes';
 const RECEIPTS_TABLE = 'recibos';
 const NOTES_TABLE = 'Recordatorio';
+const CALENDAR_TABLE = 'calendario_eventos';
 const INITIAL_INVOICE_NUMBER = 1;
 const TAX_RATE = 0.1025; // 10.25%
 
@@ -20,6 +21,7 @@ let currentlyViewedInvoice = null;
 let previousViewerScreen = 'client-history-screen';
 let currentDocMode = 'invoice'; // 'invoice', 'inspection', or 'pending'
 let currentPaymentStatus = 'paid'; // 'paid' or 'pending'
+let isAuthenticatedSession = false;
 
 let currentClientVehiclesMap = {};
 let vehicleHistorySourceScreen = 'main-menu';
@@ -41,6 +43,8 @@ let timerSecondsRemaining = 10 * 60;
 let timerIntervalId = null;
 let timerRunning = false;
 let inactivityListenersBound = false;
+let isSaving = false;
+let isClaimingInvoiceNumber = false;
 
 const defaultDescriptions = [
     "Select Labor Work Done...",
@@ -170,7 +174,7 @@ function isInvoiceArchived(inv) {
     return Boolean(inv && inv.archived === true);
 }
 
-// --- 2C. AUTOMATIC 10-MINUTE INACTIVITY TIMER ---
+// --- 2C. AUTOMATIC 10-MINUTE INACTIVITY TIMER & AUTO-LOGOUT TO LOGIN ---
 function updateTenMinuteTimerUI() {
     const displayEl = document.getElementById('ten-min-timer-display');
     const toggleBtn = document.getElementById('timer-toggle-btn');
@@ -191,28 +195,70 @@ function updateTenMinuteTimerUI() {
     }
 }
 
+function redirectSessionToLogin(reasonMessage = 'Session expired after 10 minutes of inactivity. Please sign in again.') {
+    if (timerIntervalId) {
+        clearInterval(timerIntervalId);
+        timerIntervalId = null;
+    }
+    timerRunning = false;
+    timerSecondsRemaining = 10 * 60;
+    isAuthenticatedSession = false;
+
+    currentClient = null;
+    editingInvoiceId = null;
+    currentlyViewedInvoice = null;
+    isSaving = false;
+    isClaimingInvoiceNumber = false;
+
+    updateTenMinuteTimerUI();
+
+    if (invoiceViewer) {
+        invoiceViewer.classList.remove('active');
+        invoiceViewer.style.display = 'none';
+    }
+    screens.forEach(s => s.classList.remove('active'));
+
+    if (appContainer) {
+        appContainer.style.display = 'none';
+    }
+
+    const userInput = document.getElementById('username');
+    const passInput = document.getElementById('password');
+    const msgEl = document.getElementById('login-message');
+    if (userInput) userInput.value = '';
+    if (passInput) passInput.value = '';
+    if (msgEl) {
+        msgEl.textContent = reasonMessage;
+        msgEl.style.color = '#dc3545';
+    }
+
+    if (loginOverlay) {
+        loginOverlay.style.display = 'flex';
+    }
+}
+
 function startInactivityCountdown() {
     if (timerIntervalId) clearInterval(timerIntervalId);
+    if (!isAuthenticatedSession) return;
+
     timerRunning = true;
     updateTenMinuteTimerUI();
 
     timerIntervalId = setInterval(() => {
-        if (!timerRunning) return;
-        if (timerSecondsRemaining > 0) {
+        if (!isAuthenticatedSession || !timerRunning) return;
+        if (timerSecondsRemaining > 1) {
             timerSecondsRemaining -= 1;
             updateTenMinuteTimerUI();
         } else {
-            clearInterval(timerIntervalId);
-            timerIntervalId = null;
-            timerRunning = false;
+            timerSecondsRemaining = 0;
             updateTenMinuteTimerUI();
-            alert('⏱️ The 10 minutes of inactivity have elapsed.');
+            redirectSessionToLogin('⏱️ 10 minutes of inactivity elapsed. Returned to login.');
         }
     }, 1000);
 }
 
 function handleUserActivityResetTimer() {
-    if (!appContainer || appContainer.style.display === 'none') return;
+    if (!isAuthenticatedSession || !appContainer || appContainer.style.display === 'none') return;
     timerSecondsRemaining = 10 * 60;
     if (!timerRunning) {
         startInactivityCountdown();
@@ -233,6 +279,7 @@ function bindInactivityAutoTimer() {
 }
 
 window.toggleTenMinuteTimer = function () {
+    if (!isAuthenticatedSession) return;
     if (timerRunning) {
         clearInterval(timerIntervalId);
         timerIntervalId = null;
@@ -242,12 +289,14 @@ window.toggleTenMinuteTimer = function () {
     }
 
     if (timerSecondsRemaining <= 0) {
-        timerSecondsRemaining = 10 * 60;
+        redirectSessionToLogin();
+        return;
     }
     startInactivityCountdown();
 };
 
 window.resetTenMinuteTimer = function () {
+    if (!isAuthenticatedSession) return;
     timerSecondsRemaining = 10 * 60;
     startInactivityCountdown();
 };
@@ -255,6 +304,7 @@ window.resetTenMinuteTimer = function () {
 // --- 3. SUPABASE CLIENT & DATA OPERATIONS ---
 let cachedClients = [];
 let cachedNotes = [];
+let cachedReceiptsMaxId = 0;
 
 function getSupabase() {
     if (window.supabaseClient) {
@@ -288,6 +338,13 @@ function writeLocalClientsCache(list) {
     } catch (e) {}
 }
 
+function extractInvoiceIdNum(inv) {
+    if (!inv) return 0;
+    const raw = inv.id;
+    const n = parseInt(String(raw).replace(/\D+/g, ''), 10);
+    return !isNaN(n) && n > 0 ? n : 0;
+}
+
 window.guardarReciboEnSupabase = async function (invoiceData) {
     const db = getSupabase();
     if (!db || !invoiceData) {
@@ -307,12 +364,34 @@ window.guardarReciboEnSupabase = async function (invoiceData) {
             console.warn('Error saving receipt to receipts table:', error.message);
             return { ok: false, error: error.message };
         }
+        if (!isNaN(numericId) && numericId > cachedReceiptsMaxId) {
+            cachedReceiptsMaxId = numericId;
+        }
         return { ok: true };
     } catch (err) {
         console.warn('Exception saving receipt to Supabase:', err);
         return { ok: false, error: err.message || String(err) };
     }
 };
+
+async function fetchMaxReceiptIdFromSupabase() {
+    const db = getSupabase();
+    if (!db) return cachedReceiptsMaxId;
+    try {
+        const { data, error } = await db
+            .from(RECEIPTS_TABLE)
+            .select('id')
+            .order('id', { ascending: false })
+            .limit(1);
+        if (!error && Array.isArray(data) && data.length > 0) {
+            const topId = parseInt(data[0].id, 10);
+            if (!isNaN(topId) && topId > cachedReceiptsMaxId) {
+                cachedReceiptsMaxId = topId;
+            }
+        }
+    } catch (e) {}
+    return cachedReceiptsMaxId;
+}
 
 async function refreshClientsCache() {
     const db = getSupabase();
@@ -344,6 +423,7 @@ async function refreshClientsCache() {
                 invoices: Array.isArray(client.invoices) ? client.invoices : []
             }))
             .sort((a, b) => compareAlphaAZ(a.name, b.name));
+        await fetchMaxReceiptIdFromSupabase();
         syncMaxInvoiceCounter();
         return cachedClients;
     }
@@ -357,6 +437,7 @@ async function refreshClientsCache() {
         .sort((a, b) => compareAlphaAZ(a.name, b.name));
 
     writeLocalClientsCache(cachedClients);
+    await fetchMaxReceiptIdFromSupabase();
     syncMaxInvoiceCounter();
     return cachedClients;
 }
@@ -365,19 +446,27 @@ function loadClients() {
     return [...cachedClients].sort((a, b) => compareAlphaAZ(a.name, b.name));
 }
 
-function syncMaxInvoiceCounter() {
-    let maxNum = 0;
+function computeHighestExistingInvoiceId() {
+    let maxNum = cachedReceiptsMaxId || 0;
     cachedClients.forEach(c => {
         (c.invoices || []).forEach(inv => {
-            const num = parseInt(inv.id, 10);
-            if (!isNaN(num) && num > maxNum) {
+            const num = extractInvoiceIdNum(inv);
+            if (num > maxNum) {
                 maxNum = num;
             }
         });
     });
-    const localVal = parseInt(localStorage.getItem(INVOICE_COUNTER_KEY), 10) || INITIAL_INVOICE_NUMBER;
-    const finalNext = Math.max(localVal, maxNum + 1);
-    localStorage.setItem(INVOICE_COUNTER_KEY, String(finalNext));
+    return maxNum;
+}
+
+function syncMaxInvoiceCounter() {
+    const maxExisting = computeHighestExistingInvoiceId();
+    const nextSequential = Math.max(INITIAL_INVOICE_NUMBER, maxExisting + 1);
+    const storedLast = parseInt(localStorage.getItem(INVOICE_COUNTER_KEY), 10);
+    // Store the LAST used invoice number (0 if none exist yet), so next is maxExisting + 1
+    const normalizedLast = (!isNaN(storedLast) && storedLast > maxExisting) ? maxExisting : maxExisting;
+    localStorage.setItem(INVOICE_COUNTER_KEY, String(normalizedLast));
+    return nextSequential;
 }
 
 async function refreshNotesCache() {
@@ -427,7 +516,7 @@ window.exportBackupJSON = async function () {
     await refreshNotesCache();
     const backupObj = {
         exportedAt: new Date().toISOString(),
-        lastInvoiceNumber: getInvoiceNumber(),
+        lastInvoiceNumber: getInvoiceNumber() - 1,
         clientsData: loadClients(),
         notesData: loadNotes(),
         calendarEvents: getCalendarEvents(),
@@ -447,9 +536,9 @@ async function syncClientsArrayToSupabase(clientsArray, explicitLastInvoiceNumbe
         return { migratedClients: 0, nextInvoiceNumber: getInvoiceNumber() };
     }
 
-    let maxInvoiceNum = getInvoiceNumber() - 1;
+    let maxInvoiceNum = computeHighestExistingInvoiceId();
     if (explicitLastInvoiceNumber !== null && !isNaN(parseInt(explicitLastInvoiceNumber, 10))) {
-        maxInvoiceNum = Math.max(maxInvoiceNum, parseInt(explicitLastInvoiceNumber, 10) - 1);
+        maxInvoiceNum = Math.max(maxInvoiceNum, parseInt(explicitLastInvoiceNumber, 10));
     }
 
     const db = getSupabase();
@@ -458,8 +547,8 @@ async function syncClientsArrayToSupabase(clientsArray, explicitLastInvoiceNumbe
     for (const client of clientsArray) {
         const invoices = Array.isArray(client.invoices) ? client.invoices : [];
         for (const inv of invoices) {
-            const num = parseInt(inv.id, 10);
-            if (!isNaN(num) && num > maxInvoiceNum) {
+            const num = extractInvoiceIdNum(inv);
+            if (num > maxInvoiceNum) {
                 maxInvoiceNum = num;
             }
         }
@@ -512,10 +601,10 @@ async function syncClientsArrayToSupabase(clientsArray, explicitLastInvoiceNumbe
         migratedClients++;
     }
 
-    const nextInvoiceNumber = Math.max(getInvoiceNumber(), maxInvoiceNum + 1);
-    localStorage.setItem(INVOICE_COUNTER_KEY, String(nextInvoiceNumber));
-    updateInvoiceDisplay();
     await refreshClientsCache();
+    const nextInvoiceNumber = Math.max(INITIAL_INVOICE_NUMBER, computeHighestExistingInvoiceId() + 1);
+    localStorage.setItem(INVOICE_COUNTER_KEY, String(nextInvoiceNumber - 1));
+    updateInvoiceDisplay();
 
     return { migratedClients, nextInvoiceNumber };
 }
@@ -555,6 +644,20 @@ window.handleImportBackupFile = async function (event) {
 
         if (Array.isArray(parsed.calendarEvents)) {
             saveCalendarEvents(parsed.calendarEvents);
+            if (db) {
+                for (const ev of parsed.calendarEvents) {
+                    if (!ev || !ev.date || !ev.title) continue;
+                    await db.from(CALENDAR_TABLE).upsert([{
+                        fecha: ev.date,
+                        hora: ev.time || '09:00:00',
+                        titulo: ev.title,
+                        notas: ev.notes || '',
+                        completado: Boolean(ev.done),
+                        aviso_previo_enviado: Boolean(ev.preAlertSent),
+                        aviso_dia_enviado: Boolean(ev.dayAlertSent)
+                    }]);
+                }
+            }
         }
         if (parsed.clientUsers && typeof parsed.clientUsers === 'object') {
             saveClientUsersMap(parsed.clientUsers);
@@ -734,7 +837,33 @@ window.renderUsersScreen = function () {
     `).join('');
 };
 
-// --- 3C. ALMANAC CALENDAR + ONE-TIME ADVANCE & DAY-OF ALERTS ---
+// --- 3C. ALMANAC CALENDAR (public.calendario_eventos) + ONE-TIME ADVANCE & DAY-OF ALERTS ---
+function normalizeTimeForDb(timeStr) {
+    const raw = String(timeStr || '09:00').trim();
+    if (/^\d{2}:\d{2}:\d{2}$/.test(raw)) return raw;
+    if (/^\d{2}:\d{2}$/.test(raw)) return `${raw}:00`;
+    return '09:00:00';
+}
+
+function formatTimeForDisplay(timeStr) {
+    const raw = String(timeStr || '09:00').trim();
+    return raw.slice(0, 5);
+}
+
+function mapCalendarRowFromDb(row) {
+    return {
+        id: row.id,
+        date: String(row.fecha || '').slice(0, 10),
+        time: formatTimeForDisplay(row.hora),
+        title: row.titulo || '',
+        notes: row.notas || '',
+        done: Boolean(row.completado),
+        preAlertSent: Boolean(row.aviso_previo_enviado),
+        dayAlertSent: Boolean(row.aviso_dia_enviado),
+        createdAt: row.created_at || ''
+    };
+}
+
 function getCalendarEvents() {
     try {
         const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
@@ -749,6 +878,31 @@ function saveCalendarEvents(events) {
     try {
         localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(Array.isArray(events) ? events : []));
     } catch (e) {}
+}
+
+async function refreshCalendarEventsFromSupabase() {
+    const db = getSupabase();
+    if (!db) return getCalendarEvents();
+
+    try {
+        const { data, error } = await db
+            .from(CALENDAR_TABLE)
+            .select('id, fecha, hora, titulo, notas, completado, aviso_previo_enviado, aviso_dia_enviado, created_at')
+            .order('fecha', { ascending: true })
+            .order('hora', { ascending: true });
+
+        if (error) {
+            console.warn('Could not load calendario_eventos from Supabase:', error.message);
+            return getCalendarEvents();
+        }
+
+        const mapped = (data || []).map(mapCalendarRowFromDb);
+        saveCalendarEvents(mapped);
+        return mapped;
+    } catch (err) {
+        console.warn('Exception loading calendario_eventos:', err);
+        return getCalendarEvents();
+    }
 }
 
 function getShownCalendarAlerts() {
@@ -775,15 +929,16 @@ function parseDateOnlyLocal(yyyyMmDd) {
     return new Date(y, m - 1, d, 0, 0, 0, 0);
 }
 
-function checkAndShowCalendarAlertsOnEntry() {
+async function checkAndShowCalendarAlertsOnEntry() {
     const overlay = document.getElementById('calendar-alert-overlay');
     if (!overlay) return;
 
-    const events = getCalendarEvents();
+    const events = await refreshCalendarEventsFromSupabase();
     if (events.length === 0) return;
 
     const todayMidnight = parseDateOnlyLocal(getLocalDateInputString(new Date()));
     const shown = getShownCalendarAlerts();
+    const db = getSupabase();
 
     for (const ev of events) {
         if (!ev || !ev.date || ev.done) continue;
@@ -794,12 +949,15 @@ function checkAndShowCalendarAlertsOnEntry() {
 
         if (diffDays === 1) {
             const keyBefore = `${ev.id}_before_day`;
-            if (!shown[keyBefore]) {
+            if (!shown[keyBefore] && !ev.preAlertSent) {
                 markCalendarAlertShown(keyBefore);
+                if (db && typeof ev.id === 'number') {
+                    await db.from(CALENDAR_TABLE).update({ aviso_previo_enviado: true }).eq('id', ev.id);
+                }
                 document.getElementById('calendar-alert-badge').textContent = '⏳ ADVANCE NOTICE (ONE DAY BEFORE)';
                 document.getElementById('calendar-alert-title').textContent = ev.title || 'Scheduled Activity';
                 document.getElementById('calendar-alert-meta').textContent = `Scheduled for tomorrow: ${ev.date} at ${ev.time || '09:00'}`;
-                document.getElementById('calendar-alert-body').textContent = `Reminder for tomorrow:\n• ${ev.title} (${ev.time || '09:00'})`;
+                document.getElementById('calendar-alert-body').textContent = ev.notes ? `${ev.title}\n${ev.notes}` : `Reminder for tomorrow:\n• ${ev.title} (${ev.time || '09:00'})`;
                 overlay.style.display = 'flex';
                 return;
             }
@@ -807,12 +965,15 @@ function checkAndShowCalendarAlertsOnEntry() {
 
         if (diffDays === 0) {
             const keyOnDay = `${ev.id}_on_day`;
-            if (!shown[keyOnDay]) {
+            if (!shown[keyOnDay] && !ev.dayAlertSent) {
                 markCalendarAlertShown(keyOnDay);
+                if (db && typeof ev.id === 'number') {
+                    await db.from(CALENDAR_TABLE).update({ aviso_dia_enviado: true }).eq('id', ev.id);
+                }
                 document.getElementById('calendar-alert-badge').textContent = '📌 TODAY\'S REMINDER';
                 document.getElementById('calendar-alert-title').textContent = ev.title || 'Today\'s Activity';
                 document.getElementById('calendar-alert-meta').textContent = `Today: ${ev.date} at ${ev.time || '09:00'}`;
-                document.getElementById('calendar-alert-body').textContent = `Scheduled for today:\n• ${ev.title} (${ev.time || '09:00'})`;
+                document.getElementById('calendar-alert-body').textContent = ev.notes ? `${ev.title}\n${ev.notes}` : `Scheduled for today:\n• ${ev.title} (${ev.time || '09:00'})`;
                 overlay.style.display = 'flex';
                 return;
             }
@@ -842,14 +1003,16 @@ window.selectCalendarDay = function (dateStr) {
     renderCalendarScreen();
 };
 
-window.addCalendarEvent = function () {
+window.addCalendarEvent = async function () {
     const dateInput = document.getElementById('cal-event-date');
     const timeInput = document.getElementById('cal-event-time');
     const titleInput = document.getElementById('cal-event-title');
+    const notesInput = document.getElementById('cal-event-notes');
 
     const dateVal = dateInput ? dateInput.value : '';
     const timeVal = timeInput ? (timeInput.value || '09:00') : '09:00';
     const titleVal = titleInput ? titleInput.value.trim() : '';
+    const notesVal = notesInput ? notesInput.value.trim() : '';
 
     if (!dateVal) {
         alert('Select a date on the calendar.');
@@ -860,15 +1023,46 @@ window.addCalendarEvent = function () {
         return;
     }
 
-    const events = getCalendarEvents();
-    events.push({
-        id: Date.now(),
-        date: dateVal,
-        time: timeVal,
-        title: titleVal,
-        done: false
-    });
-    saveCalendarEvents(events);
+    const db = getSupabase();
+    if (db) {
+        const { data, error } = await db
+            .from(CALENDAR_TABLE)
+            .insert([{
+                fecha: dateVal,
+                hora: normalizeTimeForDb(timeVal),
+                titulo: titleVal,
+                notas: notesVal,
+                completado: false,
+                aviso_previo_enviado: false,
+                aviso_dia_enviado: false
+            }])
+            .select()
+            .single();
+
+        if (error) {
+            console.warn('Error saving event to calendario_eventos:', error.message);
+            alert('Could not save event to Supabase: ' + error.message);
+            return;
+        }
+        if (data) {
+            const existing = getCalendarEvents();
+            existing.push(mapCalendarRowFromDb(data));
+            saveCalendarEvents(existing);
+        }
+    } else {
+        const events = getCalendarEvents();
+        events.push({
+            id: Date.now(),
+            date: dateVal,
+            time: formatTimeForDisplay(timeVal),
+            title: titleVal,
+            notes: notesVal,
+            done: false,
+            preAlertSent: false,
+            dayAlertSent: false
+        });
+        saveCalendarEvents(events);
+    }
 
     selectedCalendarDateStr = dateVal;
     const dObj = parseDateOnlyLocal(dateVal);
@@ -877,21 +1071,55 @@ window.addCalendarEvent = function () {
     }
 
     if (titleInput) titleInput.value = '';
+    if (notesInput) notesInput.value = '';
+    await refreshCalendarEventsFromSupabase();
     renderCalendarScreen();
 };
 
-window.toggleCalendarEventDone = function (eventId) {
-    const events = getCalendarEvents().map(ev =>
-        Number(ev.id) === Number(eventId) ? { ...ev, done: !ev.done } : ev
+window.toggleCalendarEventDone = async function (eventId) {
+    const events = getCalendarEvents();
+    const target = events.find(ev => String(ev.id) === String(eventId));
+    if (!target) return;
+
+    const nextDone = !target.done;
+    const db = getSupabase();
+
+    if (db && typeof target.id === 'number') {
+        const { error } = await db
+            .from(CALENDAR_TABLE)
+            .update({ completado: nextDone })
+            .eq('id', target.id);
+        if (error) {
+            alert('Could not update event in Supabase: ' + error.message);
+            return;
+        }
+    }
+
+    const updated = events.map(ev =>
+        String(ev.id) === String(eventId) ? { ...ev, done: nextDone } : ev
     );
-    saveCalendarEvents(events);
+    saveCalendarEvents(updated);
     renderCalendarScreen();
 };
 
-window.deleteCalendarEvent = function (eventId) {
+window.deleteCalendarEvent = async function (eventId) {
     if (!confirm('Delete this calendar entry?')) return;
-    const events = getCalendarEvents().filter(ev => Number(ev.id) !== Number(eventId));
-    saveCalendarEvents(events);
+    const events = getCalendarEvents();
+    const target = events.find(ev => String(ev.id) === String(eventId));
+    const db = getSupabase();
+
+    if (db && target && typeof target.id === 'number') {
+        const { error } = await db
+            .from(CALENDAR_TABLE)
+            .delete()
+            .eq('id', target.id);
+        if (error) {
+            alert('Could not delete event in Supabase: ' + error.message);
+            return;
+        }
+    }
+
+    saveCalendarEvents(events.filter(ev => String(ev.id) !== String(eventId)));
     renderCalendarScreen();
 };
 
@@ -979,6 +1207,7 @@ window.renderCalendarScreen = function () {
                     <div>
                         <strong style="color:#0d6efd;">🕒 ${escapeHtml(ev.time || '09:00')}</strong> —
                         <span style="${ev.done ? 'text-decoration:line-through; color:#888;' : 'font-weight:bold; color:#1e293b;'}">${escapeHtml(ev.title)}</span>
+                        ${ev.notes ? `<div style="font-size:11px; color:#64748b; margin-top:2px;">${escapeHtml(ev.notes)}</div>` : ''}
                     </div>
                     <div style="display:flex; gap:6px;">
                         <button type="button" onclick="toggleCalendarEventDone(${ev.id})" style="background:${ev.done ? '#6c757d' : '#198754'}; color:#fff; border:none; padding:4px 9px; border-radius:4px; font-size:11px; font-weight:bold;">
@@ -996,9 +1225,17 @@ window.renderCalendarScreen = function () {
 
 // --- 4. SCREEN NAVIGATION ---
 async function showScreen(screenId) {
+    if (!isAuthenticatedSession) {
+        redirectSessionToLogin();
+        return;
+    }
+
     await refreshClientsCache();
     if (screenId === 'main-menu' || screenId === 'notes-screen') {
         await refreshNotesCache();
+    }
+    if (screenId === 'calendar-screen') {
+        await refreshCalendarEventsFromSupabase();
     }
 
     screens.forEach(screen => {
@@ -1039,29 +1276,35 @@ async function showScreen(screenId) {
     }
 }
 
-// --- 5. INVOICE COUNTER LOGIC ---
+// --- 5. INVOICE COUNTER LOGIC (STRICT +1 SEQUENTIAL ORDER) ---
 function getInvoiceNumber() {
-    let maxNum = 0;
-    cachedClients.forEach(c => {
-        (c.invoices || []).forEach(inv => {
-            const num = parseInt(inv.id, 10);
-            if (!isNaN(num) && num > maxNum) {
-                maxNum = num;
-            }
-        });
-    });
-    const stored = parseInt(localStorage.getItem(INVOICE_COUNTER_KEY), 10);
-    if (!isNaN(stored) && stored > maxNum) {
-        return stored;
-    }
-    return Math.max(INITIAL_INVOICE_NUMBER, maxNum + 1);
+    const maxExisting = computeHighestExistingInvoiceId();
+    const storedLast = parseInt(localStorage.getItem(INVOICE_COUNTER_KEY), 10);
+    const candidate = (!isNaN(storedLast) && storedLast >= maxExisting) ? (storedLast + 1) : (maxExisting + 1);
+    return Math.max(INITIAL_INVOICE_NUMBER, maxExisting + 1, candidate);
 }
 
-function incrementInvoiceNumber() {
-    const currentNumber = getInvoiceNumber();
-    const nextNumber = currentNumber + 1;
-    localStorage.setItem(INVOICE_COUNTER_KEY, String(nextNumber));
-    return currentNumber;
+async function claimNextInvoiceNumber() {
+    if (isClaimingInvoiceNumber) {
+        await new Promise(r => setTimeout(r, 120));
+    }
+    isClaimingInvoiceNumber = true;
+    try {
+        await refreshClientsCache();
+        const nextNum = Math.max(INITIAL_INVOICE_NUMBER, computeHighestExistingInvoiceId() + 1);
+        localStorage.setItem(INVOICE_COUNTER_KEY, String(nextNum));
+        return nextNum;
+    } finally {
+        isClaimingInvoiceNumber = false;
+    }
+}
+
+function incrementInvoiceNumber(savedId = null) {
+    const currentMax = computeHighestExistingInvoiceId();
+    const savedNum = savedId !== null ? extractInvoiceIdNum({ id: savedId }) : 0;
+    const newLast = Math.max(currentMax, savedNum);
+    localStorage.setItem(INVOICE_COUNTER_KEY, String(newLast));
+    return newLast + 1;
 }
 
 function formatInvoiceNumber(num) {
@@ -1756,7 +1999,6 @@ window.restoreArchivedInvoice = async function () {
     showScreen('archive-screen');
 };
 
-let isSaving = false;
 window.saveInvoice = async function (shouldPrint = true) {
     if (isSaving) return;
 
@@ -1773,11 +2015,12 @@ window.saveInvoice = async function (shouldPrint = true) {
     isSaving = true;
     const btnOnly = document.getElementById('save-only-invoice-btn');
     const btnPrint = document.getElementById('save-invoice-btn');
-    btnOnly.disabled = true;
-    btnPrint.disabled = true;
+    if (btnOnly) btnOnly.disabled = true;
+    if (btnPrint) btnPrint.disabled = true;
 
     try {
-        const invoiceIdToSave = editingInvoiceId !== null ? editingInvoiceId : getInvoiceNumber();
+        const isEditingExisting = editingInvoiceId !== null;
+        const invoiceIdToSave = isEditingExisting ? editingInvoiceId : await claimNextInvoiceNumber();
         const rawDateVal = currentDateInput ? currentDateInput.value.trim() : '';
         const saveDate = rawDateVal !== '' ? normalizeDateStringToUS(rawDateVal) : getFormattedUSDateTime();
         const clientNameToSave = customerNameInput.value.trim() || (currentClient ? currentClient.name : 'Inspection Client');
@@ -1788,16 +2031,15 @@ window.saveInvoice = async function (shouldPrint = true) {
             return;
         }
 
-        const wasArchived = editingInvoiceId !== null && currentlyViewedInvoice && isInvoiceArchived(currentlyViewedInvoice);
+        const wasArchived = isEditingExisting && currentlyViewedInvoice && isInvoiceArchived(currentlyViewedInvoice);
 
-        // Prompts removed per request: parts cost, labor charge, and profit are not requested
         const partsCost = 0;
         const laborCharge = 0;
         const amountReceived = 0;
         const profit = 0;
 
         const paidAtValue = currentDocMode === 'invoice' && currentPaymentStatus === 'paid'
-            ? ((editingInvoiceId !== null && currentlyViewedInvoice && currentlyViewedInvoice.paidAt) ? currentlyViewedInvoice.paidAt : saveDate)
+            ? ((isEditingExisting && currentlyViewedInvoice && currentlyViewedInvoice.paidAt) ? currentlyViewedInvoice.paidAt : saveDate)
             : null;
 
         const invoiceData = {
@@ -1879,7 +2121,7 @@ window.saveInvoice = async function (shouldPrint = true) {
             const clientIndex = clients.findIndex(c => Number(c.id) === Number(currentClient.id));
             if (clientIndex !== -1) {
                 let updatedInvoices = [...(clients[clientIndex].invoices || [])];
-                if (editingInvoiceId !== null) {
+                if (isEditingExisting) {
                     const invoiceIndex = updatedInvoices.findIndex(inv => Number(inv.id) === Number(editingInvoiceId));
                     if (invoiceIndex !== -1) {
                         updatedInvoices[invoiceIndex] = invoiceData;
@@ -1931,13 +2173,11 @@ window.saveInvoice = async function (shouldPrint = true) {
         }
 
         await refreshClientsCache();
+        incrementInvoiceNumber(invoiceIdToSave);
+        updateInvoiceDisplay();
 
         if (shouldPrint) {
             window.printInvoicePrompt();
-        }
-
-        if (editingInvoiceId === null) {
-            incrementInvoiceNumber();
         }
 
         alert(`Saved ${formatInvoiceNumber(invoiceIdToSave)} successfully!`);
@@ -1949,8 +2189,8 @@ window.saveInvoice = async function (shouldPrint = true) {
         showScreen('main-menu');
     } finally {
         isSaving = false;
-        btnOnly.disabled = false;
-        btnPrint.disabled = false;
+        if (btnOnly) btnOnly.disabled = false;
+        if (btnPrint) btnPrint.disabled = false;
     }
 };
 
@@ -3802,125 +4042,132 @@ window.printInvoicePrompt = function () {
 };
 
 // --- 10. EVENT LISTENERS & INITIAL SETUP ---
+let appInitializedOnce = false;
+
 function initializeApp() {
-    defaultDescriptions.forEach(desc => {
-        const option = document.createElement('option');
-        option.value = (desc.includes("Other")) ? 'OTHER' : desc;
-        option.textContent = desc;
-        descriptionSelector.appendChild(option);
-    });
+    if (!appInitializedOnce) {
+        appInitializedOnce = true;
 
-    const customDescEl = document.getElementById('customDescription');
-    const itemTotalEl = document.getElementById('itemTotal');
+        defaultDescriptions.forEach(desc => {
+            const option = document.createElement('option');
+            option.value = (desc.includes("Other")) ? 'OTHER' : desc;
+            option.textContent = desc;
+            descriptionSelector.appendChild(option);
+        });
 
-    descriptionSelector.addEventListener('change', function () {
-        if (this.value === 'OTHER') {
-            customDescEl.style.display = 'block';
-            customDescEl.value = '';
-            customDescEl.style.height = '42px';
-            customDescEl.focus();
-        } else {
-            customDescEl.style.display = 'none';
+        const customDescEl = document.getElementById('customDescription');
+        const itemTotalEl = document.getElementById('itemTotal');
+
+        descriptionSelector.addEventListener('change', function () {
+            if (this.value === 'OTHER') {
+                customDescEl.style.display = 'block';
+                customDescEl.value = '';
+                customDescEl.style.height = '42px';
+                customDescEl.focus();
+            } else {
+                customDescEl.style.display = 'none';
+            }
+        });
+
+        customDescEl.addEventListener('input', function () {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight) + 'px';
+        });
+
+        customDescEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.stopPropagation();
+            }
+        });
+
+        if (customerPhoneInput) {
+            customerPhoneInput.addEventListener('input', function () {
+                this.value = this.value.replace(/[^0-9]/g, '');
+            });
         }
-    });
 
-    customDescEl.addEventListener('input', function () {
-        this.style.height = 'auto';
-        this.style.height = (this.scrollHeight) + 'px';
-    });
+        totalCheckboxes.forEach(checkbox => {
+            checkbox.addEventListener('change', function () {
+                if (this.checked) {
+                    totalCheckboxes.forEach(otherCheckbox => {
+                        if (otherCheckbox !== this) {
+                            otherCheckbox.checked = false;
+                        }
+                    });
+                }
+            });
+        });
 
-    customDescEl.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.stopPropagation();
-        }
-    });
+        document.getElementById('addItemForm').addEventListener('submit', function (event) {
+            event.preventDefault();
+            const selectedDescription = descriptionSelector.value;
+            const customText = customDescEl.value.trim();
+            const rawCost = itemTotalEl.value.trim();
+            const finalCost = rawCost === '' ? 0 : parseFloat(rawCost);
+            const isTaxable = document.getElementById('isTaxableCheck').checked;
 
-    if (customerPhoneInput) {
-        customerPhoneInput.addEventListener('input', function () {
-            this.value = this.value.replace(/[^0-9]/g, '');
+            let finalDescription = '';
+
+            if (selectedDescription === 'OTHER') {
+                if (customText === '') {
+                    alert("Please enter the custom labor/part description.");
+                    customDescEl.focus();
+                    return;
+                }
+                finalDescription = customText;
+            } else if (selectedDescription.includes("Select")) {
+                alert("Please select a job or choose 'Other'.");
+                return;
+            } else {
+                finalDescription = selectedDescription;
+            }
+
+            if (!isNaN(finalCost) && finalCost >= 0) {
+                addItem(finalDescription, finalCost, isTaxable);
+                this.reset();
+                customDescEl.style.display = 'none';
+                customDescEl.value = '';
+                customDescEl.style.height = '42px';
+            } else {
+                alert("Please enter a valid non-negative cost.");
+                itemTotalEl.focus();
+            }
+        });
+
+        carDetailsInputs.forEach((input, idx) => {
+            if (!input) return;
+            input.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    for (let i = idx + 1; i < carDetailsInputs.length; i++) {
+                        const nextInput = carDetailsInputs[i];
+                        if (nextInput && !nextInput.disabled && !nextInput.readOnly && nextInput.offsetParent !== null) {
+                            nextInput.focus();
+                            break;
+                        }
+                    }
+                }
+            });
+        });
+
+        document.getElementById('inspectionDescInput').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addInspectionRow();
+            }
+        });
+
+        itemTotalEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('addItemForm').requestSubmit();
+            }
         });
     }
 
-    totalCheckboxes.forEach(checkbox => {
-        checkbox.addEventListener('change', function () {
-            if (this.checked) {
-                totalCheckboxes.forEach(otherCheckbox => {
-                    if (otherCheckbox !== this) {
-                        otherCheckbox.checked = false;
-                    }
-                });
-            }
-        });
-    });
-
-    document.getElementById('addItemForm').addEventListener('submit', function (event) {
-        event.preventDefault();
-        const selectedDescription = descriptionSelector.value;
-        const customText = customDescEl.value.trim();
-        const rawCost = itemTotalEl.value.trim();
-        const finalCost = rawCost === '' ? 0 : parseFloat(rawCost);
-        const isTaxable = document.getElementById('isTaxableCheck').checked;
-
-        let finalDescription = '';
-
-        if (selectedDescription === 'OTHER') {
-            if (customText === '') {
-                alert("Please enter the custom labor/part description.");
-                customDescEl.focus();
-                return;
-            }
-            finalDescription = customText;
-        } else if (selectedDescription.includes("Select")) {
-            alert("Please select a job or choose 'Other'.");
-            return;
-        } else {
-            finalDescription = selectedDescription;
-        }
-
-        if (!isNaN(finalCost) && finalCost >= 0) {
-            addItem(finalDescription, finalCost, isTaxable);
-            this.reset();
-            customDescEl.style.display = 'none';
-            customDescEl.value = '';
-            customDescEl.style.height = '42px';
-        } else {
-            alert("Please enter a valid non-negative cost.");
-            itemTotalEl.focus();
-        }
-    });
-
-    carDetailsInputs.forEach((input, idx) => {
-        if (!input) return;
-        input.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                for (let i = idx + 1; i < carDetailsInputs.length; i++) {
-                    const nextInput = carDetailsInputs[i];
-                    if (nextInput && !nextInput.disabled && !nextInput.readOnly && nextInput.offsetParent !== null) {
-                        nextInput.focus();
-                        break;
-                    }
-                }
-            }
-        });
-    });
-
-    document.getElementById('inspectionDescInput').addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            addInspectionRow();
-        }
-    });
-
-    itemTotalEl.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            document.getElementById('addItemForm').requestSubmit();
-        }
-    });
-
     if (currentDateInput) currentDateInput.value = getFormattedUSDateTime();
     updateInvoiceDisplay();
+    timerSecondsRemaining = 10 * 60;
     updateTenMinuteTimerUI();
     bindInactivityAutoTimer();
 }
@@ -3932,21 +4179,26 @@ document.getElementById('login-form').addEventListener('submit', async function 
     const message = document.getElementById('login-message');
 
     if (user === CORRECT_USER && pass === CORRECT_PASS) {
+        if (message) message.textContent = '';
+        isAuthenticatedSession = true;
+
         try {
             await refreshClientsCache();
             await refreshNotesCache();
+            await refreshCalendarEventsFromSupabase();
         } catch (e) {
             console.error("Supabase Init failed", e);
         }
 
-        loginOverlay.style.display = 'none';
-        appContainer.style.display = 'block';
+        if (loginOverlay) loginOverlay.style.display = 'none';
+        if (appContainer) appContainer.style.display = 'block';
 
         initializeApp();
         await showScreen('main-menu');
-        checkAndShowCalendarAlertsOnEntry();
-    } else {
+        await checkAndShowCalendarAlertsOnEntry();
+    } else if (message) {
         message.textContent = 'Invalid username or password.';
+        message.style.color = '#dc3545';
     }
 });
 
@@ -3958,6 +4210,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
 
     window.addEventListener('popstate', function () {
         window.history.pushState({ appGuard: true }, '', window.location.href);
+        if (!isAuthenticatedSession) return;
 
         const invoiceScreen = document.getElementById('invoice-content');
         const isEditingInvoice = invoiceScreen && invoiceScreen.classList.contains('active');
@@ -3980,6 +4233,7 @@ document.getElementById('login-form').addEventListener('submit', async function 
     });
 
     window.addEventListener('beforeunload', function (e) {
+        if (!isAuthenticatedSession) return;
         const invoiceScreen = document.getElementById('invoice-content');
         const isEditingInvoice = invoiceScreen && invoiceScreen.classList.contains('active');
         if (isEditingInvoice) {
