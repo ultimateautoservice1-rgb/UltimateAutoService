@@ -1,11 +1,11 @@
 /* ============================================================================
-   ULTIMATE AUTO SERVICE — app2.js (v5 Completo)
+   ULTIMATE AUTO SERVICE — app2.js (v6 Completo)
    - Fix navegación Back to Menu (limpia inline display y libera dashboard)
+   - Diagnóstico y Piezas: editar y eliminar órdenes Y comprobantes/piezas
    - Convertir a Factura Normal: modal Pagada / Pendiente + borrador seguro
-     (NO marca convertida hasta guardar y respeta contador INV-XXXX)
-   - Historial Interno Taller: agrupado por Cliente (incluye repetidos) + Placas A-Z
+   - Historial Interno Taller: buscador de cliente + botones Cliente -> Placa -> Facturas & Ganancia
    - Contabilidad Mensual: sin "Meta a generar", marco azul con 2 hojas
-   - Profits Received: ordenado por Placa y Cliente (referencia de factura)
+   - Profits Received: ordenado por Placa y Cliente
    ============================================================================ */
 
 (function () {
@@ -38,68 +38,23 @@
     ];
 
     const EXPENSE_CATEGORIES = [
-        {
-            id: 'renta_taller',
-            label: 'Renta del taller',
-            naturaleza: 'GASTO',
-            frecuencia: 'FIJO',
-            guide: 'Renta mensual del local, estacionamiento del taller o depósito.'
-        },
-        {
-            id: 'servicios_basicos',
-            label: 'Luz, agua, gas e internet',
-            naturaleza: 'GASTO',
-            frecuencia: 'FIJO',
-            guide: 'Recibos mensuales de electricidad, agua, gas, teléfono e internet.'
-        },
-        {
-            id: 'otros_servicios',
-            label: 'Otros servicios',
-            naturaleza: 'GASTO',
-            frecuencia: 'VARIABLE',
-            guide: 'Recolección de basura, alarmas, software/suscripciones, fumigación, limpieza o cuotas bancarias.'
-        },
-        {
-            id: 'seguros_licencias',
-            label: 'Seguros y licencias',
-            naturaleza: 'GASTO',
-            frecuencia: 'FIJO',
-            guide: 'Seguro de garage/taller, permisos municipales, licencias o renovación de placas del taller.'
-        },
-        {
-            id: 'nomina_ayudantes',
-            label: 'Sueldos y salarios',
-            naturaleza: 'COSTO',
-            frecuencia: 'FIJO',
-            guide: 'Pagos a trabajadores, mecánicos, técnicos, ayudantes o personal operativo del taller.'
-        },
-        {
-            id: 'piezas_materiales',
-            label: 'Piezas, filtros y consumibles',
-            naturaleza: 'COSTO',
-            frecuencia: 'VARIABLE',
-            guide: 'Filtros, aceites, trapos, solventes, tornillería, soldadura o refacciones compradas para trabajos.'
-        },
-        {
-            id: 'herramienta_equipo',
-            label: 'Herramienta y equipo',
-            naturaleza: 'COSTO',
-            frecuencia: 'VARIABLE',
-            guide: 'Scanner, dados, gatos, compresor o equipo (revisar umbral de activo fijo a fin de mes).'
-        },
-        {
-            id: 'credito_proveedor',
-            label: 'Crédito / cuenta por pagar proveedor',
-            naturaleza: 'COSTO',
-            frecuencia: 'VARIABLE',
-            guide: 'Piezas o pedidos sacados a crédito en AutoZone, O’Reilly, Napa, etc.'
-        }
+        { id: 'renta_taller', label: 'Renta del taller', naturaleza: 'GASTO', frecuencia: 'FIJO', guide: 'Renta mensual del local, estacionamiento del taller o depósito.' },
+        { id: 'servicios_basicos', label: 'Luz, agua, gas e internet', naturaleza: 'GASTO', frecuencia: 'FIJO', guide: 'Recibos mensuales de electricidad, agua, gas, teléfono e internet.' },
+        { id: 'otros_servicios', label: 'Otros servicios', naturaleza: 'GASTO', frecuencia: 'VARIABLE', guide: 'Recolección de basura, alarmas, software/suscripciones, fumigación, limpieza o cuotas bancarias.' },
+        { id: 'seguros_licencias', label: 'Seguros y licencias', naturaleza: 'GASTO', frecuencia: 'FIJO', guide: 'Seguro de garage/taller, permisos municipales, licencias o renovación de placas del taller.' },
+        { id: 'nomina_ayudantes', label: 'Sueldos y salarios', naturaleza: 'COSTO', frecuencia: 'FIJO', guide: 'Pagos a trabajadores, mecánicos, técnicos, ayudantes o personal operativo del taller.' },
+        { id: 'piezas_materiales', label: 'Piezas, filtros y consumibles', naturaleza: 'COSTO', frecuencia: 'VARIABLE', guide: 'Filtros, aceites, trapos, solventes, tornillería, soldadura o refacciones compradas para trabajos.' },
+        { id: 'herramienta_equipo', label: 'Herramienta y equipo', naturaleza: 'COSTO', frecuencia: 'VARIABLE', guide: 'Scanner, dados, gatos, compresor o equipo (revisar umbral de activo fijo a fin de mes).' },
+        { id: 'credito_proveedor', label: 'Crédito / cuenta por pagar proveedor', naturaleza: 'COSTO', frecuencia: 'VARIABLE', guide: 'Piezas o pedidos sacados a crédito en AutoZone, O’Reilly, Napa, etc.' }
     ];
 
     let app2HistMonthFilter = 'ALL';
     let app2EditingMovId = null;
     const app2ExpandedClients = new Set();
+    const app2ExpandedPlates = new Set();
     const app2ExpandedHistory = new Set();
+    let app2OrdenesCache = [];
+    let app2ComprobantesCache = [];
 
     function db() {
         if (window.supabaseClient) return window.supabaseClient;
@@ -197,9 +152,7 @@
         getClientsSafe().forEach(c => {
             (c.invoices || []).forEach(inv => {
                 const num = parseInt(inv?.id, 10);
-                if (!isNaN(num) && num > maxId && num < 100000) {
-                    maxId = num;
-                }
+                if (!isNaN(num) && num > maxId && num < 100000) maxId = num;
             });
         });
         const stored = parseInt(localStorage.getItem('lastInvoiceNumber') || '1', 10);
@@ -212,17 +165,13 @@
             const raw = localStorage.getItem(PENDING_ORDER_MAP_KEY);
             const parsed = raw ? JSON.parse(raw) : {};
             return parsed && typeof parsed === 'object' ? parsed : {};
-        } catch (e) {
-            return {};
-        }
+        } catch (e) { return {}; }
     }
 
     function setPendingOrderForFolio(folio, orderId) {
         const map = getPendingOrderMap();
         map[String(folio)] = Number(orderId);
-        try {
-            localStorage.setItem(PENDING_ORDER_MAP_KEY, JSON.stringify(map));
-        } catch (e) {}
+        try { localStorage.setItem(PENDING_ORDER_MAP_KEY, JSON.stringify(map)); } catch (e) {}
     }
 
     function getPaidLog() {
@@ -230,17 +179,13 @@
             const raw = localStorage.getItem(PAID_LOG_KEY);
             const parsed = raw ? JSON.parse(raw) : [];
             return Array.isArray(parsed) ? parsed : [];
-        } catch (e) {
-            return [];
-        }
+        } catch (e) { return []; }
     }
 
     function recordPaidLog(entry) {
         const log = getPaidLog();
         log.unshift(entry);
-        try {
-            localStorage.setItem(PAID_LOG_KEY, JSON.stringify(log.slice(0, 300)));
-        } catch (e) {}
+        try { localStorage.setItem(PAID_LOG_KEY, JSON.stringify(log.slice(0, 300))); } catch (e) {}
     }
 
     function hideAllApp2Screens() {
@@ -288,9 +233,7 @@
         try {
             const raw = localStorage.getItem('ultimateAutoHauzClientsCache');
             return raw ? JSON.parse(raw) : [];
-        } catch (e) {
-            return [];
-        }
+        } catch (e) { return []; }
     }
 
     function getProfitMarks() {
@@ -298,15 +241,11 @@
             const raw = localStorage.getItem(PROFIT_MARKS_KEY);
             const parsed = raw ? JSON.parse(raw) : {};
             return parsed && typeof parsed === 'object' ? parsed : {};
-        } catch (e) {
-            return {};
-        }
+        } catch (e) { return {}; }
     }
 
     function saveProfitMarks(marks) {
-        try {
-            localStorage.setItem(PROFIT_MARKS_KEY, JSON.stringify(marks || {}));
-        } catch (e) {}
+        try { localStorage.setItem(PROFIT_MARKS_KEY, JSON.stringify(marks || {})); } catch (e) {}
     }
 
     function inferCategoryFromHelper(text) {
@@ -314,11 +253,7 @@
         if (t.includes('renta') || t.includes('alquiler') || t.includes('local')) return 'renta_taller';
         if (t.includes('luz') || t.includes('agua') || t.includes('gas') || t.includes('internet') || t.includes('telefono')) return 'servicios_basicos';
         if (t.includes('seguro') || t.includes('licencia') || t.includes('permiso')) return 'seguros_licencias';
-        if (
-            t.includes('sueldo') || t.includes('salario') || t.includes('trabajador') ||
-            t.includes('ayudante') || t.includes('empleado') || t.includes('nomina') ||
-            t.includes('nómina') || t.includes('quincena') || t.includes('mecanico') || t.includes('mecánico')
-        ) return 'nomina_ayudantes';
+        if (t.includes('sueldo') || t.includes('salario') || t.includes('trabajador') || t.includes('ayudante') || t.includes('empleado') || t.includes('nomina') || t.includes('nómina') || t.includes('quincena') || t.includes('mecanico') || t.includes('mecánico')) return 'nomina_ayudantes';
         if (t.includes('scanner') || t.includes('herramienta') || t.includes('gato') || t.includes('compresor') || t.includes('taladro')) return 'herramienta_equipo';
         if (t.includes('fiado') || t.includes('credito') || t.includes('crédito') || t.includes('pendiente') || t.includes('debe')) return 'credito_proveedor';
         if (t.includes('filtro') || t.includes('aceite') || t.includes('pieza') || t.includes('trapo') || t.includes('balata') || t.includes('freno')) return 'piezas_materiales';
@@ -334,14 +269,8 @@
         const style = document.createElement('style');
         style.id = 'app2-inspection-styles';
         style.textContent = `
-            .invoice-box, .app-container, #app-container {
-                max-width: 1360px !important;
-            }
-            .session-timer-bar, .compact-header {
-                padding-top: 6px !important;
-                padding-bottom: 6px !important;
-                margin-bottom: 8px !important;
-            }
+            .invoice-box, .app-container, #app-container { max-width: 1360px !important; }
+            .session-timer-bar, .compact-header { padding-top: 6px !important; padding-bottom: 6px !important; margin-bottom: 8px !important; }
             .a2-panel {
                 background: #081224;
                 border: 1px solid #0284c7;
@@ -359,125 +288,72 @@
                 display: grid;
                 grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
                 gap: 0;
-                position: relative;
-                overflow: hidden;
             }
-            .a2-book-sheet {
-                background: #081429;
-                padding: 16px;
-                border-radius: 10px;
-            }
-            .a2-book-sheet + .a2-book-sheet {
-                border-left: 3px dashed rgba(56, 189, 248, 0.45);
-            }
+            .a2-book-sheet { background: #081429; padding: 16px; border-radius: 10px; }
+            .a2-book-sheet + .a2-book-sheet { border-left: 3px dashed rgba(56, 189, 248, 0.45); }
             @media (max-width: 760px) {
-                .a2-book-sheet + .a2-book-sheet {
-                    border-left: none;
-                    border-top: 3px dashed rgba(56, 189, 248, 0.45);
-                    margin-top: 12px;
-                }
+                .a2-book-sheet + .a2-book-sheet { border-left: none; border-top: 3px dashed rgba(56, 189, 248, 0.45); margin-top: 12px; }
             }
-            .a2-cal-bar {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 8px;
-                background: #040811;
-                border: 1px solid #1e3a5f;
-                border-radius: 10px;
-                padding: 10px 12px;
-                margin-bottom: 12px;
-            }
-            .a2-section-guide {
-                background: rgba(2, 132, 199, 0.14);
-                border-left: 4px solid #00e5ff;
-                padding: 8px 12px;
-                border-radius: 6px;
-                font-size: 12px;
-                color: #bae6fd;
-                margin-bottom: 10px;
-            }
-            .a2-grid-2 {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-                gap: 10px;
-            }
-            .a2-kpi-grid {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
-                gap: 10px;
-                margin-bottom: 14px;
-            }
-            .a2-kpi-card {
-                background: #040811;
-                border: 1px solid #163252;
-                border-radius: 8px;
-                padding: 10px 12px;
-            }
+            .a2-cal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #040811; border: 1px solid #1e3a5f; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+            .a2-section-guide { background: rgba(2, 132, 199, 0.14); border-left: 4px solid #00e5ff; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: #bae6fd; margin-bottom: 10px; }
+            .a2-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+            .a2-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; margin-bottom: 14px; }
+            .a2-kpi-card { background: #040811; border: 1px solid #163252; border-radius: 8px; padding: 10px 12px; }
             .a2-kpi-label { font-size: 11px; color: #94a3b8; text-transform: uppercase; }
             .a2-kpi-val { font-size: 15px; font-weight: bold; color: #38bdf8; margin-top: 3px; }
-            .a2-pill {
-                display: inline-block;
-                padding: 2px 8px;
-                border-radius: 999px;
-                font-size: 10px;
-                font-weight: bold;
-                border: 1px solid #0284c7;
-                background: rgba(0, 212, 255, 0.14);
-                color: #7dd3fc;
-            }
+            .a2-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: bold; border: 1px solid #0284c7; background: rgba(0, 212, 255, 0.14); color: #7dd3fc; }
             .a2-pill-fixed { border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); color: #fde68a; }
             .a2-pill-var { border-color: #38bdf8; background: rgba(56, 189, 248, 0.14); color: #bae6fd; }
             .a2-month-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-            .a2-month-btn {
-                background: #040811;
-                color: #bae6fd;
-                border: 1px solid #1e3a5f;
-                border-radius: 8px;
-                padding: 6px 10px;
-                font-size: 11px;
-                font-weight: bold;
-                cursor: pointer;
-                transition: all 0.2s;
-            }
-            .a2-month-btn:hover { border-color: #38bdf8; background: #0c1f3d; }
-            .a2-month-btn.active { background: #0284c7; color: #fff; border-color: #38bdf8; box-shadow: 0 0 10px rgba(56, 189, 248, 0.4); }
-            .a2-plate-btn {
-                background: #0f172a;
-                color: #f87171;
-                border: 1px solid #f87171;
-                border-radius: 6px;
-                padding: 5px 10px;
-                font-size: 11px;
-                font-weight: bold;
-                cursor: pointer;
-                margin: 3px 4px 0 0;
-            }
-            .a2-plate-btn:hover { background: rgba(248, 113, 113, 0.2); }
+            .a2-month-btn { background: #040811; color: #bae6fd; border: 1px solid #1e3a5f; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: bold; cursor: pointer; }
+            .a2-month-btn.active { background: #0284c7; color: #fff; border-color: #38bdf8; }
+            .a2-plate-btn { background: #0f172a; color: #f87171; border: 1px solid #f87171; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: bold; cursor: pointer; margin: 3px 4px 0 0; }
             .a2-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
             .a2-table th, .a2-table td { border: 1px solid #163252; padding: 6px 8px; text-align: left; }
             .a2-table th { background: #040811; color: #38bdf8; font-size: 11px; }
             .a2-btn-sm { padding: 5px 9px; font-size: 11px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; font-weight: bold; }
-            .a2-hist-row {
+            .a2-client-btn {
+                width: 100%;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
                 gap: 10px;
-                flex-wrap: wrap;
+                background: #071933;
+                color: #fff;
+                border: 1px solid #0ea5e9;
+                border-radius: 9px;
+                padding: 11px 14px;
+                font-size: 13px;
+                font-weight: bold;
                 cursor: pointer;
+                text-align: left;
             }
-            .a2-hist-detail {
-                margin-top: 10px;
-                padding-top: 10px;
-                border-top: 1px solid #1e3a5f;
-                font-size: 12px;
-            }
-            .a2-plate-subrow {
+            .a2-client-btn:hover, .a2-client-btn.open { background: #0c2a52; border-color: #38bdf8; }
+            .a2-plate-toggle-btn {
+                width: 100%;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
                 background: #040811;
-                border: 1px solid #163252;
+                color: #f87171;
+                border: 1px solid #334155;
                 border-radius: 8px;
-                padding: 8px 10px;
-                margin-top: 6px;
+                padding: 9px 12px;
+                font-size: 12px;
+                font-weight: bold;
+                cursor: pointer;
+                margin-top: 7px;
+                text-align: left;
+            }
+            .a2-plate-toggle-btn:hover, .a2-plate-toggle-btn.open { border-color: #f87171; background: #0d1526; }
+            .a2-inv-card {
+                background: #071326;
+                border: 1px solid #1e3a5f;
+                border-radius: 8px;
+                padding: 10px 12px;
+                margin-top: 7px;
+                font-size: 12px;
             }
         `;
         document.head.appendChild(style);
@@ -644,12 +520,13 @@
                 <button type="button" class="back-button" onclick="window.app2BackToMenu()">← Back to Menu</button>
                 <h2 style="margin-bottom:6px;">🔐 Historial Interno Taller (Control de Ganancias)</h2>
                 <div class="a2-section-guide">
-                    Clientes ordenados <strong>A–Z</strong> (repetidos agrupados en uno solo) y sus <strong>placas/facturas</strong> adentro. Toca una factura para editar o guardar su <strong>ganancia ($)</strong>.
+                    Busca un cliente, toca su <strong>botón de cliente</strong> para ver sus <strong>placas</strong>, y toca una <strong>placa</strong> para ver sus <strong>facturas</strong> y marcar su <strong>ganancia ($)</strong>.
                 </div>
                 <div id="a2-hist-profit-summary" class="a2-kpi-grid"></div>
                 <div id="a2-hist-month-tabs" class="a2-month-tabs"></div>
-                <div style="margin-bottom:12px;">
-                    <input type="text" id="a2-hist-buscar" class="cal-input" style="width:100%;" placeholder="Buscar por placa, folio o cliente..." oninput="window.app2CargarHistorial()">
+                <div class="a2-grid-2" style="margin-bottom:12px;">
+                    <input type="text" id="a2-hist-buscar-cliente" class="cal-input" placeholder="🔎 Buscar cliente..." oninput="window.app2CargarHistorial()">
+                    <input type="text" id="a2-hist-buscar" class="cal-input" placeholder="Buscar por placa o folio (INV-XXXX)..." oninput="window.app2CargarHistorial()">
                 </div>
                 <div id="a2-historial-list"></div>
             `;
@@ -840,32 +717,38 @@
             listEl.innerHTML = `<p style="color:#ff6b6b;">Error cargando órdenes: ${esc(error.message)}</p>`;
             return;
         }
-        if (!ordenes || !ordenes.length) {
+        app2OrdenesCache = ordenes || [];
+        if (!app2OrdenesCache.length) {
             listEl.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:18px;">No hay órdenes de inspección en este filtro.</p>`;
             return;
         }
 
         const { data: comprobantes } = await supabase.from(TABLES.comprobantes).select('*').order('subido_en', { ascending: false });
+        app2ComprobantesCache = comprobantes || [];
         const compByOrden = {};
-        (comprobantes || []).forEach(c => {
+        app2ComprobantesCache.forEach(c => {
             if (!compByOrden[c.orden_id]) compByOrden[c.orden_id] = [];
             compByOrden[c.orden_id].push(c);
         });
 
-        listEl.innerHTML = ordenes.map(o => {
+        listEl.innerHTML = app2OrdenesCache.map(o => {
             const comps = compByOrden[o.id] || [];
             const totalPiezas = comps.reduce((s, c) => s + (Number(c.monto_pieza) || 0), 0);
             const compsHtml = !comps.length
                 ? `<div style="font-size:11px; color:#fbbf24; margin-top:6px;">⏳ Pendiente: aún no se sube factura (PDF o foto).</div>`
                 : comps.map(c => `
-                    <div style="font-size:11px; background:#040811; border:1px solid #1e3a5f; border-radius:6px; padding:6px 8px; margin-top:6px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                    <div style="font-size:11px; background:#040811; border:1px solid #1e3a5f; border-radius:6px; padding:6px 8px; margin-top:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                         <span>
                             📎 Proveedor: <strong>${esc(c.proveedor)}</strong>
                             ${c.numero_factura_proveedor ? ` • Factura #${esc(c.numero_factura_proveedor)}` : ''}
                             — Cantidad: <strong>${money(c.monto_pieza)}</strong>
                             ${c.es_credito ? `<span style="color:#f87171; font-weight:bold;"> [CRÉDITO / PENDIENTE: ${money(c.saldo_pendiente_proveedor)}]</span>` : ''}
                         </span>
-                        ${c.archivo_url ? `<a href="${esc(c.archivo_url)}" target="_blank" rel="noopener" style="color:#38bdf8; text-decoration:underline;">Abrir PDF / Foto</a>` : '<span style="color:#94a3b8;">Sin archivo</span>'}
+                        <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            ${c.archivo_url ? `<a href="${esc(c.archivo_url)}" target="_blank" rel="noopener" style="color:#38bdf8; text-decoration:underline;">Abrir PDF / Foto</a>` : '<span style="color:#94a3b8;">Sin archivo</span>'}
+                            <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2EditarComprobanteModal(${c.id})">✏️ Editar</button>
+                            <button type="button" class="a2-btn-sm" style="background:#dc2626; color:#fff;" onclick="window.app2EliminarComprobante(${c.id})">🗑️</button>
+                        </span>
                     </div>
                 `).join('');
 
@@ -886,6 +769,8 @@
                     <div style="font-size:12px; color:#e2e8f0; margin-top:8px;">${esc(o.diagnostico_notas || 'Sin notas')}</div>
                     ${compsHtml}
                     <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+                        <button type="button" class="a2-btn-sm" style="background:#0284c7; color:#fff;" onclick="window.app2EditarOrdenModal(${o.id})">✏️ Editar Orden</button>
+                        <button type="button" class="a2-btn-sm" style="background:#dc2626; color:#fff;" onclick="window.app2EliminarOrden(${o.id})">🗑️ Eliminar Orden</button>
                         ${o.estado !== 'convertida' ? `
                             <button type="button" onclick="window.app2SubirComprobanteModal(${o.id})" class="btn-abonar-action">📤 Subir Factura / Tomar Foto</button>
                             <button type="button" onclick="window.app2ConvertirAFactura(${o.id})" class="btn-pay-action">✅ Convertir a Factura Normal</button>
@@ -894,6 +779,141 @@
                 </div>
             `;
         }).join('');
+    };
+
+    window.app2EditarOrdenModal = function (ordenId) {
+        const orden = app2OrdenesCache.find(o => Number(o.id) === Number(ordenId));
+        if (!orden) return;
+
+        let modal = document.getElementById('a2-edit-orden-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'a2-edit-orden-modal';
+            modal.style.cssText = 'position:fixed; inset:0; background:rgba(2,6,23,0.88); z-index:12650; display:flex; justify-content:center; align-items:center; padding:16px;';
+            document.body.appendChild(modal);
+        }
+
+        modal.innerHTML = `
+            <div style="background:#081224; border:2px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:480px; color:#e0f2fe;">
+                <h3 style="margin:0 0 12px 0; color:#38bdf8;">✏️ Editar Orden ${esc(orden.folio_inspeccion)}</h3>
+                <div style="display:grid; gap:8px; margin-bottom:12px;">
+                    <input type="text" id="a2-edit-orden-placa" class="cal-input" value="${esc(orden.placa || '')}" placeholder="Placa">
+                    <input type="text" id="a2-edit-orden-vin" class="cal-input" value="${esc(orden.vin || '')}" placeholder="VIN">
+                    <input type="text" id="a2-edit-orden-vehiculo" class="cal-input" value="${esc(orden.vehiculo || '')}" placeholder="Vehículo">
+                    <select id="a2-edit-orden-estado" class="cal-input">
+                        <option value="diagnostico" ${orden.estado === 'diagnostico' ? 'selected' : ''}>diagnostico</option>
+                        <option value="esperando_pieza" ${orden.estado === 'esperando_pieza' ? 'selected' : ''}>esperando_pieza</option>
+                        <option value="listo_para_facturar" ${orden.estado === 'listo_para_facturar' ? 'selected' : ''}>listo_para_facturar</option>
+                        <option value="convertida" ${orden.estado === 'convertida' ? 'selected' : ''}>convertida</option>
+                    </select>
+                    <textarea id="a2-edit-orden-notas" rows="3" class="cal-input" placeholder="Notas / diagnóstico">${esc(orden.diagnostico_notas || '')}</textarea>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="timer-btn timer-btn-reset" onclick="document.getElementById('a2-edit-orden-modal').style.display='none'">Cancelar</button>
+                    <button type="button" class="btn-pay-action" onclick="window.app2GuardarEdicionOrden(${orden.id})">Guardar Cambios</button>
+                </div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+    };
+
+    window.app2GuardarEdicionOrden = async function (ordenId) {
+        const supabase = db();
+        if (!supabase) return;
+        const payload = {
+            placa: (document.getElementById('a2-edit-orden-placa')?.value || '').trim().toUpperCase() || null,
+            vin: (document.getElementById('a2-edit-orden-vin')?.value || '').trim().toUpperCase() || null,
+            vehiculo: (document.getElementById('a2-edit-orden-vehiculo')?.value || '').trim() || null,
+            estado: document.getElementById('a2-edit-orden-estado')?.value || 'esperando_pieza',
+            diagnostico_notas: (document.getElementById('a2-edit-orden-notas')?.value || '').trim() || null
+        };
+        const { error } = await supabase.from(TABLES.ordenes).update(payload).eq('id', Number(ordenId));
+        if (error) return alert('Error actualizando orden: ' + error.message);
+        document.getElementById('a2-edit-orden-modal').style.display = 'none';
+        await window.app2CargarOrdenes();
+    };
+
+    window.app2EliminarOrden = async function (ordenId) {
+        const supabase = db();
+        if (!supabase || !confirm('¿Eliminar esta orden de inspección y sus comprobantes?')) return;
+        await supabase.from(TABLES.comprobantes).delete().eq('orden_id', Number(ordenId));
+        const { error } = await supabase.from(TABLES.ordenes).delete().eq('id', Number(ordenId));
+        if (error) return alert('Error eliminando orden: ' + error.message);
+        await window.app2CargarOrdenes();
+    };
+
+    window.app2EditarComprobanteModal = function (compId) {
+        const comp = app2ComprobantesCache.find(c => Number(c.id) === Number(compId));
+        if (!comp) return;
+
+        let modal = document.getElementById('a2-edit-comp-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'a2-edit-comp-modal';
+            modal.style.cssText = 'position:fixed; inset:0; background:rgba(2,6,23,0.88); z-index:12650; display:flex; justify-content:center; align-items:center; padding:16px;';
+            document.body.appendChild(modal);
+        }
+
+        modal.innerHTML = `
+            <div style="background:#081224; border:2px solid #00d4ff; border-radius:12px; padding:20px; width:100%; max-width:460px; color:#e0f2fe;">
+                <h3 style="margin:0 0 12px 0; color:#38bdf8;">✏️ Editar Pieza / Comprobante</h3>
+                <div style="display:grid; gap:8px; margin-bottom:12px;">
+                    <input type="text" id="a2-edit-comp-prov" class="cal-input" value="${esc(comp.proveedor || '')}" placeholder="Proveedor">
+                    <input type="text" id="a2-edit-comp-fac" class="cal-input" value="${esc(comp.numero_factura_proveedor || '')}" placeholder="No. Factura proveedor">
+                    <input type="number" id="a2-edit-comp-monto" class="cal-input" step="0.01" value="${esc(comp.monto_pieza ?? 0)}" placeholder="Cantidad / monto ($)">
+                    <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                        <input type="checkbox" id="a2-edit-comp-cred" ${comp.es_credito ? 'checked' : ''}> ¿Crédito / Pendiente?
+                    </label>
+                    <input type="number" id="a2-edit-comp-saldo" class="cal-input" step="0.01" value="${esc(comp.saldo_pendiente_proveedor ?? 0)}" placeholder="Saldo pendiente ($)">
+                    <input type="file" id="a2-edit-comp-file" accept=".pdf,image/*" class="cal-input">
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="timer-btn timer-btn-reset" onclick="document.getElementById('a2-edit-comp-modal').style.display='none'">Cancelar</button>
+                    <button type="button" class="btn-pay-action" onclick="window.app2GuardarEdicionComprobante(${comp.id}, ${comp.orden_id})">Guardar</button>
+                </div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+    };
+
+    window.app2GuardarEdicionComprobante = async function (compId, ordenId) {
+        const supabase = db();
+        if (!supabase) return;
+        const monto = parseFloat(document.getElementById('a2-edit-comp-monto')?.value) || 0;
+        const esCredito = Boolean(document.getElementById('a2-edit-comp-cred')?.checked);
+        const saldo = esCredito ? (parseFloat(document.getElementById('a2-edit-comp-saldo')?.value) || monto) : 0;
+        const fileInput = document.getElementById('a2-edit-comp-file');
+        const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+
+        const payload = {
+            proveedor: (document.getElementById('a2-edit-comp-prov')?.value || '').trim() || 'Proveedor sin especificar',
+            numero_factura_proveedor: (document.getElementById('a2-edit-comp-fac')?.value || '').trim() || null,
+            monto_pieza: monto,
+            es_credito: esCredito,
+            saldo_pendiente_proveedor: saldo
+        };
+
+        if (file) {
+            const up = await uploadComprobanteFile(ordenId, file);
+            if (up.path) {
+                payload.archivo_path = up.path;
+                payload.archivo_url = up.url;
+                payload.tipo_archivo = up.type;
+            }
+        }
+
+        const { error } = await supabase.from(TABLES.comprobantes).update(payload).eq('id', Number(compId));
+        if (error) return alert('Error actualizando comprobante: ' + error.message);
+        document.getElementById('a2-edit-comp-modal').style.display = 'none';
+        await window.app2CargarOrdenes();
+    };
+
+    window.app2EliminarComprobante = async function (compId) {
+        const supabase = db();
+        if (!supabase || !confirm('¿Eliminar este comprobante/pieza?')) return;
+        const { error } = await supabase.from(TABLES.comprobantes).delete().eq('id', Number(compId));
+        if (error) return alert('Error eliminando comprobante: ' + error.message);
+        await window.app2CargarOrdenes();
     };
 
     window.app2SubirComprobanteModal = function (ordenId) {
@@ -1057,9 +1077,7 @@
         });
 
         const clients = getClientsSafe();
-        const matchedClient = orden.cliente_id
-            ? clients.find(c => Number(c.id) === Number(orden.cliente_id))
-            : null;
+        const matchedClient = orden.cliente_id ? clients.find(c => Number(c.id) === Number(orden.cliente_id)) : null;
 
         if (matchedClient && typeof window.startInvoiceForClient === 'function') {
             await window.startInvoiceForClient(matchedClient.id, status);
@@ -1067,20 +1085,14 @@
             await window.showScreen('invoice-content');
         } else {
             const invScreen = document.getElementById('invoice-content');
-            if (invScreen) {
-                invScreen.classList.add('active');
-                invScreen.style.display = 'block';
-            }
+            if (invScreen) { invScreen.classList.add('active'); invScreen.style.display = 'block'; }
         }
 
         setTimeout(() => {
             const invNumEl = document.getElementById('invoiceNumberDisplay');
             if (invNumEl) invNumEl.textContent = nextFolio;
 
-            const setVal = (id, val) => {
-                const el = document.getElementById(id);
-                if (el && val) el.value = val;
-            };
+            const setVal = (id, val) => { const el = document.getElementById(id); if (el && val) el.value = val; };
             setVal('car-plate', draft.placa);
             setVal('car-vin', draft.vin);
             if (draft.vehiculo) {
@@ -1096,9 +1108,6 @@
             const statusSelect = document.getElementById('invoice-status') || document.getElementById('payment-status');
             if (statusSelect) statusSelect.value = status === 'paid' ? 'Paid' : 'Pending';
         }, 220);
-
-        // NO marcamos `convertida` aquí para no perderla si el usuario cancela o sale.
-        // Se marcará automáticamente cuando se guarde el recibo en Supabase.
     };
 
     function bindReceiptConversionHook() {
@@ -1212,10 +1221,7 @@
     function parseMovMeta(mov) {
         let parsed = {};
         if (mov && mov.notas) {
-            try {
-                const obj = JSON.parse(mov.notas);
-                if (obj && typeof obj === 'object') parsed = obj;
-            } catch (e) {}
+            try { const obj = JSON.parse(mov.notas); if (obj && typeof obj === 'object') parsed = obj; } catch (e) {}
         }
         const cat = getCategoryMeta(parsed.categoria || inferCategoryFromHelper(mov.concepto || ''));
         return { categoriaId: cat.id, categoriaLabel: cat.label, naturaleza: parsed.naturaleza || cat.naturaleza, frecuencia: parsed.frecuencia || cat.frecuencia };
@@ -1292,10 +1298,7 @@
         const supabase = db();
         if (!supabase || !confirm('¿Marcar este movimiento como PAGADO?')) return;
         const hoy = getTodayDate();
-        const { error } = await supabase
-            .from(TABLES.movimientos)
-            .update({ estado_pago: 'pagado', monto_pagado: montoTotal, fecha_pago: new Date().toISOString() })
-            .eq('id', movId);
+        const { error } = await supabase.from(TABLES.movimientos).update({ estado_pago: 'pagado', monto_pagado: montoTotal, fecha_pago: new Date().toISOString() }).eq('id', movId);
         if (error) return alert('Error: ' + error.message);
         recordPaidLog({ id: movId, month: document.getElementById('a2-conta-mes')?.value || getCurrentMonthKey(), concepto: concepto || 'Pago', monto: montoTotal, paidAt: hoy });
         await window.app2CargarContabilidad();
@@ -1333,16 +1336,8 @@
 
         renderQuickMonths();
 
-        const { data: movs, error } = await supabase
-            .from(TABLES.movimientos)
-            .select('*')
-            .eq('mes_cierre', mes)
-            .order('fecha_movimiento', { ascending: false });
-
-        if (error) {
-            listEl.innerHTML = `<p style="color:#ff6b6b;">Error: ${esc(error.message)}</p>`;
-            return;
-        }
+        const { data: movs, error } = await supabase.from(TABLES.movimientos).select('*').eq('mes_cierre', mes).order('fecha_movimiento', { ascending: false });
+        if (error) { listEl.innerHTML = `<p style="color:#ff6b6b;">Error: ${esc(error.message)}</p>`; return; }
 
         const rows = movs || [];
         let fijos = 0, variables = 0, costos = 0, gastos = 0, creditosPendientes = 0;
@@ -1354,14 +1349,9 @@
             const amt = Number(m.monto) || 0;
             if (meta.frecuencia === 'FIJO') fijos += amt; else variables += amt;
             if (meta.naturaleza === 'COSTO') costos += amt; else gastos += amt;
-            if (m.estado_pago !== 'pagado') {
-                creditosPendientes += Math.max(0, amt - (Number(m.monto_pagado) || 0));
-            } else {
-                paidRows.push({ concepto: m.concepto, monto: amt, fechaPago: m.fecha_pago ? String(m.fecha_pago).slice(0, 10) : m.fecha_movimiento });
-            }
-            if (!byCat[meta.categoriaId]) {
-                byCat[meta.categoriaId] = { label: meta.categoriaLabel, naturaleza: meta.naturaleza, total: 0, count: 0 };
-            }
+            if (m.estado_pago !== 'pagado') creditosPendientes += Math.max(0, amt - (Number(m.monto_pagado) || 0));
+            else paidRows.push({ concepto: m.concepto, monto: amt, fechaPago: m.fecha_pago ? String(m.fecha_pago).slice(0, 10) : m.fecha_movimiento });
+            if (!byCat[meta.categoriaId]) byCat[meta.categoriaId] = { label: meta.categoriaLabel, naturaleza: meta.naturaleza, total: 0, count: 0 };
             byCat[meta.categoriaId].total += amt;
             byCat[meta.categoriaId].count += 1;
         });
@@ -1380,10 +1370,7 @@
             <div class="a2-kpi-card"><div class="a2-kpi-label">Créditos / Pendientes</div><div class="a2-kpi-val" style="color:#f87171;">${money(creditosPendientes)}</div></div>
         `;
 
-        const catRows = Object.values(byCat).map(c => `
-            <tr><td>${esc(c.label)}</td><td><span class="a2-pill">${esc(c.naturaleza)}</span></td><td>${c.count}</td><td style="text-align:right; font-weight:bold;">${money(c.total)}</td></tr>
-        `).join('');
-
+        const catRows = Object.values(byCat).map(c => `<tr><td>${esc(c.label)}</td><td><span class="a2-pill">${esc(c.naturaleza)}</span></td><td>${c.count}</td><td style="text-align:right; font-weight:bold;">${money(c.total)}</td></tr>`).join('');
         invEl.innerHTML = `
             <div style="font-size:11px; color:#bae6fd; margin-bottom:6px;">Gastos: <strong>${money(gastos)}</strong> • Costos: <strong>${money(costos)}</strong> • Total: <strong>${money(fijos + variables)}</strong></div>
             <table class="a2-table"><thead><tr><th>Apartado</th><th>Tipo</th><th>Mov.</th><th style="text-align:right;">Total</th></tr></thead><tbody>${catRows || '<tr><td colspan="4" style="text-align:center; color:#94a3b8;">Sin datos en este mes</td></tr>'}</tbody></table>
@@ -1434,20 +1421,14 @@
     };
 
     window.app2ToggleClienteGroup = function (clientKey) {
-        if (app2ExpandedClients.has(clientKey)) {
-            app2ExpandedClients.delete(clientKey);
-        } else {
-            app2ExpandedClients.add(clientKey);
-        }
+        if (app2ExpandedClients.has(clientKey)) app2ExpandedClients.delete(clientKey);
+        else app2ExpandedClients.add(clientKey);
         window.app2CargarHistorial();
     };
 
-    window.app2ToggleHistorialCard = function (markKey) {
-        if (app2ExpandedHistory.has(markKey)) {
-            app2ExpandedHistory.delete(markKey);
-        } else {
-            app2ExpandedHistory.add(markKey);
-        }
+    window.app2TogglePlateGroup = function (plateKey) {
+        if (app2ExpandedPlates.has(plateKey)) app2ExpandedPlates.delete(plateKey);
+        else app2ExpandedPlates.add(plateKey);
         window.app2CargarHistorial();
     };
 
@@ -1462,11 +1443,8 @@
         window.currentlyViewedInvoice = inv;
         hideAllApp2Screens();
 
-        if (typeof window.editSavedInvoice === 'function') {
-            window.editSavedInvoice();
-        } else if (typeof window.viewSavedInvoice === 'function') {
-            window.viewSavedInvoice(inv, 'app2-historial-screen');
-        }
+        if (typeof window.editSavedInvoice === 'function') window.editSavedInvoice();
+        else if (typeof window.viewSavedInvoice === 'function') window.viewSavedInvoice(inv, 'app2-historial-screen');
     };
 
     window.app2GuardarGananciaInline = function (markKey, inputId) {
@@ -1486,7 +1464,8 @@
         const tabsEl = document.getElementById('a2-hist-month-tabs');
         if (!listEl || !sumEl || !tabsEl) return;
 
-        const q = (document.getElementById('a2-hist-buscar')?.value || '').toLowerCase().trim();
+        const qCliente = (document.getElementById('a2-hist-buscar-cliente')?.value || '').toLowerCase().trim();
+        const qGeneral = (document.getElementById('a2-hist-buscar')?.value || '').toLowerCase().trim();
         const clients = getClientsSafe();
         const marks = getProfitMarks();
 
@@ -1515,17 +1494,18 @@
 
         const filtrados = registros.filter(r => {
             if (app2HistMonthFilter !== 'ALL' && r.monthKey !== app2HistMonthFilter) return false;
-            if (!q) return true;
+            const clientName = String(r.client.name || '').toLowerCase();
+            if (qCliente && !clientName.includes(qCliente)) return false;
+            if (!qGeneral) return true;
             const plate = String(r.inv.carDetails?.plate || '').toLowerCase();
             const folio = `inv-${String(r.inv.id).padStart(4, '0')}`;
-            return String(r.client.name || '').toLowerCase().includes(q) || plate.includes(q) || folio.includes(q);
+            return clientName.includes(qGeneral) || plate.includes(qGeneral) || folio.includes(qGeneral);
         });
 
         const totalFacturado = filtrados.reduce((s, r) => s + r.total, 0);
         const totalGanancia = filtrados.reduce((s, r) => s + (r.profit || 0), 0);
         const marcadosCount = filtrados.filter(r => r.profit !== null).length;
 
-        // Agrupar clientes repetidos por nombre normalizado (A–Z)
         const groupedClientsMap = {};
         filtrados.forEach(r => {
             const cKey = normalizeClientKey(r.client.name);
@@ -1535,12 +1515,18 @@
                     name: String(r.client.name || 'Sin cliente').trim(),
                     totalFacturado: 0,
                     totalGanancia: 0,
-                    items: []
+                    platesMap: {}
                 };
             }
             groupedClientsMap[cKey].totalFacturado += r.total;
             groupedClientsMap[cKey].totalGanancia += (r.profit || 0);
-            groupedClientsMap[cKey].items.push(r);
+
+            const plate = String(r.inv.carDetails?.plate || 'SIN PLACA').trim().toUpperCase();
+            if (!groupedClientsMap[cKey].platesMap[plate]) {
+                groupedClientsMap[cKey].platesMap[plate] = { plate, total: 0, invoices: [] };
+            }
+            groupedClientsMap[cKey].platesMap[plate].total += r.total;
+            groupedClientsMap[cKey].platesMap[plate].invoices.push(r);
         });
 
         const groupedClients = Object.values(groupedClientsMap).sort((a, b) => compareAZ(a.name, b.name));
@@ -1553,70 +1539,58 @@
         `;
 
         if (!groupedClients.length) {
-            listEl.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:16px;">No hay recibos en este mes.</p>`;
+            listEl.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:16px;">No hay recibos con ese filtro.</p>`;
             return;
         }
 
+        const autoOpenClient = (qCliente.length > 0 || qGeneral.length > 0);
+
         listEl.innerHTML = groupedClients.map(group => {
-            const isClientOpen = q.length > 0 || app2ExpandedClients.has(group.key);
-            const sortedPlates = group.items.slice().sort((a, b) => {
-                const pa = String(a.inv.carDetails?.plate || 'SIN PLACA');
-                const pb = String(b.inv.carDetails?.plate || 'SIN PLACA');
-                return compareAZ(pa, pb);
-            });
+            const isClientOpen = autoOpenClient || app2ExpandedClients.has(group.key);
+            const plates = Object.values(group.platesMap).sort((a, b) => compareAZ(a.plate, b.plate));
 
             return `
-                <div class="a2-panel" style="padding:10px 12px; margin-bottom:8px;">
-                    <div class="a2-hist-row" onclick="window.app2ToggleClienteGroup('${esc(group.key)}')">
-                        <div>
-                            <strong style="color:#fff; font-size:14px;">👤 ${esc(group.name)}</strong>
-                            <span class="a2-pill" style="margin-left:8px;">${sortedPlates.length} placa(s)/recibo(s)</span>
-                        </div>
-                        <div style="display:flex; gap:10px; align-items:center;">
-                            <strong style="color:#38bdf8;">${money(group.totalFacturado)}</strong>
-                            <span class="a2-pill">${isClientOpen ? 'Ocultar placas' : 'Ver placas'}</span>
-                        </div>
-                    </div>
+                <div class="a2-panel" style="padding:10px 12px; margin-bottom:9px;">
+                    <button type="button" class="a2-client-btn ${isClientOpen ? 'open' : ''}" onclick="window.app2ToggleClienteGroup('${esc(group.key)}')">
+                        <span>👤 ${esc(group.name)} <span class="a2-pill" style="margin-left:8px;">${plates.length} placa(s)</span></span>
+                        <span><strong style="color:#38bdf8;">${money(group.totalFacturado)}</strong> <span style="margin-left:8px; font-size:11px;">${isClientOpen ? '▲' : '▼'}</span></span>
+                    </button>
                     ${isClientOpen ? `
-                        <div style="margin-top:8px;">
-                            ${sortedPlates.map(r => {
-                                const plate = String(r.inv.carDetails?.plate || 'SIN PLACA').trim().toUpperCase();
-                                const folio = `INV-${String(r.inv.id).padStart(4, '0')}`;
-                                const isOpen = app2ExpandedHistory.has(r.key);
-                                const inputId = `a2-profit-${r.key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-                                const veh = [r.inv.carDetails?.year, r.inv.carDetails?.make, r.inv.carDetails?.model].filter(Boolean).join(' ') || 'Vehículo';
-                                const items = Array.isArray(r.inv.items) ? r.inv.items : [];
+                        <div style="padding-left:6px;">
+                            ${plates.map(pObj => {
+                                const plateKey = `${group.key}__${pObj.plate}`;
+                                const isPlateOpen = qGeneral.length > 0 || app2ExpandedPlates.has(plateKey);
 
                                 return `
-                                    <div class="a2-plate-subrow">
-                                        <div class="a2-hist-row" onclick="window.app2ToggleHistorialCard('${esc(r.key)}')">
-                                            <div>
-                                                <strong style="color:#f87171;">[${esc(plate)}]</strong>
-                                                <span style="margin-left:8px; color:#cbd5e1; font-size:12px;">${esc(folio)}</span>
-                                                <span style="margin-left:8px; color:#4ade80; font-size:12px;">${r.profit !== null ? `Ganancia: ${money(r.profit)}` : ''}</span>
-                                            </div>
-                                            <span class="a2-pill">${isOpen ? 'Cerrar' : 'Ver / Editar'}</span>
+                                    <button type="button" class="a2-plate-toggle-btn ${isPlateOpen ? 'open' : ''}" onclick="window.app2TogglePlateGroup('${esc(plateKey)}')">
+                                        <span>🚗 [${esc(pObj.plate)}] <span class="a2-pill" style="margin-left:6px;">${pObj.invoices.length} factura(s)</span></span>
+                                        <span>${money(pObj.total)} ${isPlateOpen ? '▲' : '▼'}</span>
+                                    </button>
+                                    ${isPlateOpen ? `
+                                        <div>
+                                            ${pObj.invoices.map(r => {
+                                                const folio = `INV-${String(r.inv.id).padStart(4, '0')}`;
+                                                const inputId = `a2-profit-${r.key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+                                                const veh = [r.inv.carDetails?.year, r.inv.carDetails?.make, r.inv.carDetails?.model].filter(Boolean).join(' ') || 'Vehículo';
+                                                return `
+                                                    <div class="a2-inv-card">
+                                                        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                                                            <div>
+                                                                <strong style="color:#38bdf8;">${folio}</strong> • ${esc(veh)} • Fecha: ${esc(r.inv.paidAt || r.inv.date || '')}
+                                                            </div>
+                                                            <strong>Total: ${money(r.total)}</strong>
+                                                        </div>
+                                                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                                            <label for="${inputId}" style="color:#4ade80; font-weight:bold;">Ganancia ($):</label>
+                                                            <input id="${inputId}" type="number" step="0.01" min="0" class="cal-input" style="width:130px;" value="${r.profit !== null ? esc(r.profit) : ''}">
+                                                            <button type="button" class="btn-pay-action" onclick="window.app2GuardarGananciaInline('${esc(r.key)}', '${inputId}')">Guardar ganancia</button>
+                                                            <button type="button" class="btn-abonar-action" onclick="window.app2EditarFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">✏️ Editar factura</button>
+                                                        </div>
+                                                    </div>
+                                                `;
+                                            }).join('')}
                                         </div>
-                                        ${isOpen ? `
-                                            <div class="a2-hist-detail">
-                                                <div style="color:#cbd5e1; margin-bottom:6px;">
-                                                    <strong>${folio}</strong> • ${esc(veh)} • Fecha: ${esc(r.inv.paidAt || r.inv.date || '')} • Total: <strong>${money(r.total)}</strong>
-                                                </div>
-                                                ${items.length ? `
-                                                    <table class="a2-table" style="margin-bottom:8px;">
-                                                        <thead><tr><th>Concepto</th><th style="text-align:right;">Importe</th></tr></thead>
-                                                        <tbody>${items.map(it => `<tr><td>${esc(it.desc || it.description || 'Servicio')}</td><td style="text-align:right;">${money(it.amount || it.price || 0)}</td></tr>`).join('')}</tbody>
-                                                    </table>
-                                                ` : ''}
-                                                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                                    <label for="${inputId}" style="color:#4ade80; font-weight:bold;">Ganancia ($):</label>
-                                                    <input id="${inputId}" type="number" step="0.01" min="0" class="cal-input" style="width:130px;" value="${r.profit !== null ? esc(r.profit) : ''}">
-                                                    <button type="button" class="btn-pay-action" onclick="window.app2GuardarGananciaInline('${esc(r.key)}', '${inputId}')">Guardar ganancia</button>
-                                                    <button type="button" class="btn-abonar-action" onclick="window.app2EditarFacturaDesdeHistorial(${r.client.id}, ${r.inv.id})">✏️ Editar factura</button>
-                                                </div>
-                                            </div>
-                                        ` : ''}
-                                    </div>
+                                    ` : ''}
                                 `;
                             }).join('')}
                         </div>
@@ -1626,7 +1600,6 @@
         }).join('');
     };
 
-    // Ordenar Profits Received por Placa y Cliente (tomando referencia de factura)
     window.app2OrdenarProfitsScreen = function () {
         const listContainer = document.getElementById('profits-list-container');
         if (!listContainer) return;
@@ -1651,15 +1624,12 @@
                 const invMatch = txt.match(/INV-(\d+)/i);
                 const folioNum = invMatch ? parseInt(invMatch[1], 10) : null;
                 let found = null;
-                if (folioNum !== null) {
-                    found = Object.values(invLookup).find(x => Number(x.inv?.id) === folioNum) || null;
-                }
+                if (folioNum !== null) found = Object.values(invLookup).find(x => Number(x.inv?.id) === folioNum) || null;
                 const plate = String(found?.inv?.carDetails?.plate || 'SIN PLACA').trim().toUpperCase();
                 const clientName = String(found?.client?.name || txt.split('—')[1]?.split('|')[0] || 'Cliente').trim();
                 const folioStr = found ? `INV-${String(found.inv.id).padStart(4, '0')}` : (invMatch ? invMatch[0].toUpperCase() : '');
 
-                const badge = row.querySelector('.a2-plate-client-tag');
-                if (!badge) {
+                if (!row.querySelector('.a2-plate-client-tag')) {
                     const firstDiv = row.querySelector('div');
                     if (firstDiv) {
                         const tag = document.createElement('span');
@@ -1710,11 +1680,7 @@
     window.app2GuardarEventoCalendarioSupabase = async function (ev) {
         const supabase = db();
         if (!supabase || !ev || !ev.date || !ev.title) return null;
-        const { data, error } = await supabase
-            .from(TABLES.calendario)
-            .insert([{ fecha: ev.date, hora: ev.time || '09:00', titulo: ev.title, completado: Boolean(ev.done) }])
-            .select()
-            .single();
+        const { data, error } = await supabase.from(TABLES.calendario).insert([{ fecha: ev.date, hora: ev.time || '09:00', titulo: ev.title, completado: Boolean(ev.done) }]).select().single();
         return error ? null : data;
     };
 
