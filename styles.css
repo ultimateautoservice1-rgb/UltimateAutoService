@@ -1556,7 +1556,7 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         color: #000 !important;
         padding: 0 !important;
         margin: 0 !important;
-        height: 100% !important;
+        height: auto !important;
         min-height: 0 !important;
         font-weight: 400 !important;
     }
@@ -1575,6 +1575,12 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     .delete-btn,
     .inline-price-input,
     .receipt-attachments-hide,
+    [id*="ganancia" i],
+    [class*="ganancia" i],
+    [id*="profit" i],
+    [class*="profit" i],
+    [id*="archiv" i],
+    [class*="archiv" i],
     [id*="comprobante" i],
     [id*="attachment" i],
     [class*="comprobante" i],
@@ -1615,17 +1621,14 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
         padding: 0 !important;
         max-width: 100% !important;
         width: 100% !important;
-        height: 100% !important;
+        height: auto !important;
         min-height: 0 !important;
-        display: flex !important;
-        flex-direction: column !important;
-        flex: 1 1 auto !important;
+        display: block !important;
     }
 
     #invoice-template {
         display: flex !important;
         flex-direction: column !important;
-        flex: 1 1 auto !important;
         min-height: calc(11in - 0.7in) !important;
         width: 100% !important;
         color: #000 !important;
@@ -1661,7 +1664,12 @@ div:has(> .warranty-section):has(> .signature-frame-container) {
     #itemsTable {
         width: 100% !important;
         border-collapse: collapse !important;
-        table-layout: fixed !important;
+        table-layout: auto !important;
+    }
+
+    #itemsTable th:last-child:empty,
+    #itemsTable td:last-child:has(.delete-btn) {
+        display: none !important;
     }
 
     .totals-box {
