@@ -932,7 +932,7 @@ button {
 .taller-info p {
     margin: 2px 0;
     font-size: 11px;
-    color: #bae6fd !important;
+    color: #e0f2fe !important;
 }
 
 #doc-folio-meta {
@@ -983,7 +983,7 @@ button {
 .header-right .field-row label {
     font-weight: bold;
     font-size: 11px;
-    color: #38bdf8 !important;
+    color: #7dd3fc !important;
     width: 40%;
 }
 
@@ -1015,7 +1015,7 @@ button {
 .header-right .field-row input[readonly] {
     background-color: transparent;
     border: none;
-    color: #bae6fd !important;
+    color: #f8fafc !important;
     background-image: none;
 }
 
@@ -1100,13 +1100,14 @@ button {
     border-collapse: collapse;
     margin-top: 10px;
     margin-bottom: 15px;
-    color: #e0f2fe !important;
+    color: #f8fafc !important;
 }
 
 #itemsTable th, #itemsTable td {
     border: 1px solid #163252 !important;
     padding: 8px;
     vertical-align: top;
+    color: #f8fafc !important;
 }
 
 #itemsTable th {
@@ -1126,6 +1127,7 @@ button {
     white-space: pre-wrap;
     word-break: break-word;
     cursor: text;
+    color: #f8fafc !important;
     transition: background-color 0.15s ease;
 }
 
@@ -1178,11 +1180,12 @@ button {
 .totals-box table {
     width: 100%;
     border-collapse: collapse;
-    color: #e0f2fe !important;
+    color: #f8fafc !important;
 }
 
 .totals-box td {
     padding: 4px 8px;
+    color: #f8fafc !important;
 }
 
 .total-row {
@@ -1224,10 +1227,10 @@ button {
 }
 
 .warranty-section {
-    order: 1;
+    order: 1 !important;
     border: 1px solid #163252 !important;
     background: #081224 !important;
-    color: #bae6fd !important;
+    color: #f8fafc !important;
     padding: 10px;
     border-radius: 6px;
     font-size: 10px;
@@ -1244,14 +1247,15 @@ button {
 }
 
 .signature-frame-container {
-    order: 2;
+    order: 2 !important;
+    margin-left: auto !important;
 }
 
 .signature-frame {
     width: 100% !important;
     border: 1px solid #163252 !important;
     background: #081224 !important;
-    color: #e0f2fe !important;
+    color: #f8fafc !important;
     padding: 10px;
     border-radius: 6px;
     text-align: center;
@@ -1270,7 +1274,7 @@ button {
 .agreement-text {
     font-size: 8px;
     margin-top: 5px;
-    color: #94a3b8 !important;
+    color: #cbd5e1 !important;
 }
 
 /* Hide receipt attachments / comprobantes block */
@@ -1748,9 +1752,7 @@ button {
 
     .invoice-footer-container,
     .warranty-and-signature,
-    .footer-grid,
-    #invoice-template > div:has(.warranty-section),
-    #invoice-template > div:has(.signature-frame-container) {
+    .footer-grid {
         margin-top: auto !important;
         padding-top: 10px !important;
         border-top: 1px solid #000 !important;
