@@ -1644,8 +1644,8 @@ button {
     #invoice-template {
         display: flex !important;
         flex-direction: column !important;
-        min-height: 9.85in !important;
-        height: auto !important;
+        min-height: 10.2in !important;
+        height: 10.2in !important;
         box-sizing: border-box !important;
         width: 100% !important;
         color: #000 !important;
